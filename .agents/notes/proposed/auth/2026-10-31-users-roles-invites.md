@@ -110,6 +110,8 @@ project_costs     id uuid pk, project_id uuid not null → projects on delete ca
                   description, amount numeric(12,2), category text check in ('NRC', 'RC'); index on project_id
 ```
 
+[Project timeline](../../../../plans/2026-12-01-project-timeline.md) replaces `projects`, `beneficiaries` and `project_costs` above with `projects` (metadata only), `project_requests` (the request as one jsonb document) and `project_phases`. `programs` and `program_managers` stay as above.
+
 New tables follow the existing pattern: RLS on, no policies, and privileges revoked from `anon`, `authenticated`, and `service_role`. The Next.js server does all data access and checks roles and program membership in its SQL.
 
 The migration also has to make a fresh database buildable. Today `20261002120000` alters `infrastructure_form`, which no migration creates.

@@ -1,6 +1,6 @@
 # PIP
 
-PIP is E-ducare's internal web app for its Project Implementation Process. That process takes a charity project through the applicant's request, board approval, the legal and finance check, fundraising, implementation and monitoring. E-ducare runs programmes in Tanzania and Vietnam. [AGENTS.md](AGENTS.md#glossary) defines the process terms and lists the phases.
+PIP is E-ducare's internal web app for its Project Implementation Process. That process takes a charity project through the applicant's request, board approval, the legal and finance check, fundraising, implementation and monitoring. E-ducare runs programs in Tanzania and Vietnam. [AGENTS.md](AGENTS.md#glossary) defines the process terms and lists the phases.
 
 The app has email sign-in, the infrastructure Project Request form, and project file uploads to Google Drive. Roles, approvals, notifications, and the phases after the request are not built.
 

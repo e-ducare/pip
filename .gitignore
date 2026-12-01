@@ -40,3 +40,6 @@ supabase/.temp
 .vinext/
 .wrangler/
 .dev.vars*
+
+# brainstorm mockups
+.superpowers/
