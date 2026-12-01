@@ -17,7 +17,7 @@
     },
   ],
   "vars": {
-    "BETTER_AUTH_URL": "https://pip.e-ducare-org.workers.dev",
+    "BETTER_AUTH_URL": "https://pip.e-ducare.org",
     "RESEND_FROM_EMAIL": "E-ducare PIP <noreply@pip.e-ducare.org>",
   },
   // Previews do not inherit the settings above. They share the production database.
@@ -29,7 +29,7 @@
       },
     ],
     "vars": {
-      "BETTER_AUTH_URL": "https://pip.e-ducare-org.workers.dev",
+      "BETTER_AUTH_URL": "https://pip.e-ducare.org",
       "RESEND_FROM_EMAIL": "E-ducare PIP <noreply@pip.e-ducare.org>",
     },
   },
