@@ -324,6 +324,12 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
     await flush();
     emailLink("Verify your PIP email address", preview);
 
+    // Custom-domain subdomains match the "*.pip.e-ducare.org" pattern.
+    const subdomain = "https://admin.pip.e-ducare.org";
+    expect((await signupFrom(subdomain)).status).toBe(200);
+    await flush();
+    emailLink("Verify your PIP email address", subdomain);
+
     delivery.send.mockClear();
     expect((await signupFrom("https://pip.untrusted.example")).status).toBe(403);
     await flush();

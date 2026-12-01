@@ -18,7 +18,7 @@ const description =
 
 export const metadata: Metadata = {
   // Resolves the Open Graph image URL; Previews share the production image.
-  metadataBase: new URL("https://pip.e-ducare-org.workers.dev"),
+  metadataBase: new URL("https://pip.e-ducare.org"),
   title,
   description,
   applicationName: "PIP",
