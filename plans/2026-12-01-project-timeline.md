@@ -133,7 +133,7 @@ The success screen links to `/protected/projects/<projectId>`.
 
 `/protected/projects/[id]` loads the project and its phase rows and shows the project name and `ProjectTimeline` above the existing form. The form stays as it is, including the `?role=` placeholder. Showing the saved answers in it belongs to the review feedback work (#10).
 
-The text below is the canonical layout. The brainstorm mockup lives only on one machine.
+Visual reference: [mockup](2026-12-01-project-timeline-mockup.html). The spec text wins where they differ.
 
 - **Desktop (`md` and up):** a horizontal stepper. Each step shows the short label, owner and due date. Completed steps are a green check, the current step a blue ring, later steps grey.
 - **Mobile:** the same steps as a vertical list, one row per phase: label · owner · due date.
