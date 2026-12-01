@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, LoaderCircle, Plus, RotateCw, Trash2, X } from "lucide-react";
@@ -320,27 +319,13 @@ export default function AdminUsersClient({
   }
 
   return (
-    <main className="relative left-1/2 flex min-h-screen w-screen -translate-x-1/2 flex-col bg-grey-light px-5 py-5 text-body sm:px-8 sm:py-8">
+    <>
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
-        <header className="flex items-center gap-3">
-          <Image
-            src="/images/educare-logo.png"
-            alt="E-ducare"
-            width={44}
-            height={44}
-            className="size-11 rounded-xl"
-          />
-          <div>
-            <p className="text-sm font-semibold tracking-wide">E-ducare</p>
-            <p className="text-xs text-body">Project administration</p>
-          </div>
-        </header>
-
-        <div className="mb-9 mt-10 text-center sm:mb-12 sm:mt-12">
+        <div className="mb-9 text-center sm:mb-12">
           <Link href={adminPath} className="mb-3 inline-block text-sm text-grass hover:underline">
             Admin
           </Link>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Admin / Users</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Users</h1>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-grey-mid bg-gallifrey shadow-sm">
@@ -590,8 +575,8 @@ export default function AdminUsersClient({
                         <span
                           aria-hidden="true"
                           className={`relative grid size-5 place-items-center rounded border text-gallifrey transition-colors peer-checked:border-grass peer-checked:bg-grass peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-grass-mid ${
-                            user.roles.includes("admin")
-                              ? "border border-slate-400 bg-slate-200 before:absolute before:top-1/2 before:-right-1.5 before:-left-1.5 before:h-px before:-translate-y-1/2 before:bg-slate-400 before:content-['']"
+                            !user.roles.includes("admin")
+                              ? "border border-slate-400 bg-slate-200 before:bg-slate-400"
                               : "border-grey-mid bg-gallifrey"
                           }`}
                         >
@@ -832,7 +817,11 @@ export default function AdminUsersClient({
                   </>
                 )}
                 {newEmailIsInvalid && (
-                  <p id="user-email-domain-error" role="alert" className="mt-2 text-sm text-red-700">
+                  <p
+                    id="user-email-domain-error"
+                    role="alert"
+                    className="mt-2 text-sm text-red-700"
+                  >
                     Enter a valid email address ending in @e-ducare.org.
                   </p>
                 )}
@@ -995,6 +984,6 @@ export default function AdminUsersClient({
           </section>
         </div>
       )}
-    </main>
+    </>
   );
 }

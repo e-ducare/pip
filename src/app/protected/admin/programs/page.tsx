@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -219,27 +218,13 @@ export default function AdminProgramsPage() {
   }
 
   return (
-    <main className="relative left-1/2 flex min-h-screen w-screen -translate-x-1/2 flex-col bg-grey-light px-5 py-5 text-body sm:px-8 sm:py-8">
+    <>
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
-        <header className="flex items-center gap-3">
-          <Image
-            src="/images/educare-logo.png"
-            alt="E-ducare"
-            width={44}
-            height={44}
-            className="size-11 rounded-xl"
-          />
-          <div>
-            <p className="text-sm font-semibold tracking-wide">E-ducare</p>
-            <p className="text-xs text-body">Project administration</p>
-          </div>
-        </header>
-
-        <div className="mb-9 mt-10 text-center sm:mb-12 sm:mt-12">
+        <div className="mb-9 text-center sm:mb-12">
           <Link href={adminPath} className="mb-3 inline-block text-sm text-grass hover:underline">
             Admin
           </Link>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Admin / Programs</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Programs</h1>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-grey-mid bg-gallifrey shadow-sm">
@@ -314,7 +299,7 @@ export default function AdminProgramsPage() {
             aria-labelledby={programTabId(selectedTab)}
             className="overflow-x-auto"
           >
-            <table className="w-full min-w-[600px] border-collapse text-left">
+            <table className="w-full min-w-150 border-collapse text-left">
               <thead className="bg-grey-light text-sm font-semibold text-body">
                 <tr>
                   <th scope="col" className="px-5 py-4 sm:px-6">
@@ -787,6 +772,6 @@ export default function AdminProgramsPage() {
           </section>
         </div>
       )}
-    </main>
+    </>
   );
 }
