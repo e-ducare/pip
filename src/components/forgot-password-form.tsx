@@ -50,7 +50,7 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="m@example.com"
+                  placeholder="ciao@e-ducare.org"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}

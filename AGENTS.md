@@ -14,8 +14,8 @@ PIP is E-ducare's internal web app for the Project Implementation Process, the w
 | e-ducare Internal WebApp Brief (PDF)                                 | Roles, feedback loops, Dataroom folders, post-funding phases.                     |
 | Copy of Country_Program_Project Name-Request for Funds_Year_Template | Project Request fields and the file naming convention.                            |
 | Project Request Submission process                                   | How a project starts, and the two project types. Has open questions.              |
-| Copy of Sponsorship Details_Canaan_2026b                             | The sponsorship spreadsheet used today for one programme.                         |
-| Meeting Aug 31st                                                     | Role list and the Country > Year > Programme > Project hierarchy.                 |
+| Copy of Sponsorship Details_Canaan_2026b                             | The sponsorship spreadsheet used today for one program.                           |
+| Meeting Aug 31st                                                     | Role list and the Country > Year > Program > Project hierarchy.                   |
 | 30-60-90 Full Stack Developer plan                                   | Scope of the WebApp and who owns requirements (Operations Director).              |
 
 Read the folder with [`gog`](https://github.com/openclaw/gogcli) through the `educare` OAuth client. That client is a Desktop OAuth client in an E-ducare Google Cloud project whose consent screen audience is Internal. A client from another organization fails with `Error 403: org_internal`.
@@ -72,7 +72,7 @@ Two feedback loops send a project back:
 Spellings the sources mix:
 
 - The charity writes its own name "e-ducare" (full name "e-ducare for Youth"); the app UI uses "E-ducare". Keep the UI form in UI copy.
-- The sources use both "Programme" and "Program". The code doesn't use either yet; ask before picking one.
+- The sources use both "Programme" and "Program". Use "Program".
 - The brief writes "Dataroom" and the 30-60-90 plan "Data Room". Use "Dataroom".
 
 ### Organization and people
@@ -98,8 +98,8 @@ Spellings the sources mix:
 | Term                   | Meaning                                                                                                                                       | In code                         |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | Country                | Tanzania or Vietnam today.                                                                                                                    |                                 |
-| Programme              | A named group of projects in a country, such as Lengiloriti in Tanzania or Canaan.                                                            |                                 |
-| Project                | One funding request and the work it pays for. Belongs to Country > Year > Programme.                                                          | `project_id`                    |
+| Program                | A named group of projects in a country, such as Lengiloriti in Tanzania or Canaan.                                                            |                                 |
+| Project                | One funding request and the work it pays for. Belongs to Country > Year > Program.                                                            | `project_id`                    |
 | Project type           | Infrastructure or Sponsorship.                                                                                                                | `infrastructure`, `sponsorship` |
 | Infrastructure project | Building, such as houses, schools, a classroom, a teacher's house, a lab. Can run several years.                                              | `infrastructure_form`           |
 | Sponsorship project    | Pays for named children's schooling and well-being over several school years. About a year from request to funds, then a yearly reminder.     |                                 |
@@ -110,18 +110,18 @@ Spellings the sources mix:
 
 ### Project Request
 
-| Term                               | Meaning                                                                                                                  | In code                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| Project Request, Request for Funds | The form an Applicant submits in phase 1. The Word template is titled "Request for Project".                             | `InfrastructureForm`, `infrastructure_form` |
-| Request file name                  | `Country_Programme_Project Name-Request for Funds_Year`, e.g. `Tanzania_Lengiloriti_High School-Request for Funds_2026`. |                                             |
-| The situation                      | Why funds are needed.                                                                                                    | `situation`                                 |
-| The risk                           | What happens if the project doesn't go ahead.                                                                            | `risk`                                      |
-| The goal                           | What the project aims to achieve.                                                                                        | `goal`                                      |
-| Mission adherence                  | How the project fits E-ducare's mission.                                                                                 | `educare_mission_adherence`                 |
-| What are we changing               | The impact the project creates.                                                                                          | `change`                                    |
-| Sustainability / compliance        | How the project lasts and complies with E-ducare's mission and national rules.                                           | `sustainability`                            |
-| Beneficiary                        | A person the project helps: name, family members, age, notes. A large group can be a single row with its size.           | `"Beneficiaries"`                           |
-| Projected costs                    | The budget lines: description, amount in local currency, NRC or RC.                                                      | `projected_costs`                           |
-| NRC                                | Non-recurrent cost, paid once.                                                                                           | `"NRC/RC" = 'NRC'`                          |
-| RC                                 | Recurrent cost, paid repeatedly.                                                                                         | `"NRC/RC" = 'RC'`                           |
-| Sponsorship details sheet          | Today's spreadsheet per sponsorship programme, with tabs such as Running Costs, Public School and Special Needs.         |                                             |
+| Term                               | Meaning                                                                                                                | In code                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Project Request, Request for Funds | The form an Applicant submits in phase 1. The Word template is titled "Request for Project".                           | `InfrastructureForm`, `infrastructure_form` |
+| Request file name                  | `Country_Program_Project Name-Request for Funds_Year`, e.g. `Tanzania_Lengiloriti_High School-Request for Funds_2026`. |                                             |
+| The situation                      | Why funds are needed.                                                                                                  | `situation`                                 |
+| The risk                           | What happens if the project doesn't go ahead.                                                                          | `risk`                                      |
+| The goal                           | What the project aims to achieve.                                                                                      | `goal`                                      |
+| Mission adherence                  | How the project fits E-ducare's mission.                                                                               | `educare_mission_adherence`                 |
+| What are we changing               | The impact the project creates.                                                                                        | `change`                                    |
+| Sustainability / compliance        | How the project lasts and complies with E-ducare's mission and national rules.                                         | `sustainability`                            |
+| Beneficiary                        | A person the project helps: name, family members, age, notes. A large group can be a single row with its size.         | `"Beneficiaries"`                           |
+| Projected costs                    | The budget lines: description, amount in local currency, NRC or RC.                                                    | `projected_costs`                           |
+| NRC                                | Non-recurrent cost, paid once.                                                                                         | `"NRC/RC" = 'NRC'`                          |
+| RC                                 | Recurrent cost, paid repeatedly.                                                                                       | `"NRC/RC" = 'RC'`                           |
+| Sponsorship details sheet          | Today's spreadsheet per sponsorship program, with tabs such as Running Costs, Public School and Special Needs.         |                                             |

@@ -101,7 +101,7 @@ export function LoginForm({
                   type="email"
                   name="email"
                   autoComplete="email"
-                  placeholder="m@example.com"
+                  placeholder="ciao@e-ducare.org"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
