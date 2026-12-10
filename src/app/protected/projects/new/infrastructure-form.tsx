@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "cn";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 const kicker = "mb-1.75 text-[10px] font-bold tracking-[0.16em] text-grass uppercase";
@@ -90,14 +91,24 @@ function trimRows<T extends { id: string }>(rows: T[]) {
 export type Role = "applicant" | "reviewer";
 type Review = "approved" | "rejected";
 
-export function InfrastructureForm({ role, isReviewing }: { role?: Role; isReviewing: boolean }) {
+export function InfrastructureForm({
+  programId,
+  role,
+  isReviewing,
+}: {
+  programId: string;
+  role?: Role;
+  isReviewing: boolean;
+}) {
+  const [title, setTitle] = useState("");
+  const [location, setLocation] = useState("");
   const [people, setPeople] = useState(() => threeOf(newPerson));
   const [costs, setCosts] = useState(() => threeOf(newCost));
   const [reviews, setReviews] = useState<Record<string, Review>>({});
   const [fundsNeededBy, setFundsNeededBy] = useState("");
   const [dateError, setDateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
   let mode = "newForm";
 
@@ -140,6 +151,11 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
     // Disabled textareas are left out, so a reviewer sends only their feedback.
     const payload = {
       ...Object.fromEntries(new FormData(form)),
+      programId,
+      projectType: "infrastructure" as const,
+      title: title.trim(),
+      location: location.trim(),
+      fundsNeededBy,
       people: trimRows(people),
       costs: trimRows(costs),
       ...(role === "reviewer" && { reviews }),
@@ -151,8 +167,16 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error("Submission failed");
-      setSubmitted(true);
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        projectId?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.ok) {
+        setError(result?.error || "We could not save your request. Please try again.");
+        return;
+      }
+      setSubmittedProjectId(result.projectId ?? "");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setError("We could not save your request. Please try again.");
@@ -162,16 +186,19 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
   }
 
   function startNewRequest() {
+    setTitle("");
+    setLocation("");
     setPeople(threeOf(newPerson));
     setCosts(threeOf(newCost));
     setReviews({});
     setFundsNeededBy("");
     setDateError("");
-    setSubmitted(false);
+    setError("");
+    setSubmittedProjectId(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (submitted) {
+  if (submittedProjectId !== null) {
     return (
       <section className="max-w-150 animate-in pt-25 pb-35 duration-500 fade-in slide-in-from-bottom-[18px] max-sm:pt-18">
         <div
@@ -188,13 +215,23 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
           Thank you for sharing the details of your project. Your request has been recorded and is
           ready for review.
         </p>
-        <button
-          className="mt-9.5 cursor-pointer border-b border-grass pb-1 text-xs leading-[normal] font-semibold text-grass"
-          type="button"
-          onClick={startNewRequest}
-        >
-          Submit another request <span aria-hidden="true">↗</span>
-        </button>
+        <div className="mt-9.5 flex flex-wrap items-center gap-6">
+          {submittedProjectId && (
+            <Link
+              href={`/protected/projects/${submittedProjectId}`}
+              className="inline-flex items-center gap-2 rounded-[3px] border border-grass bg-grass px-5 py-3 text-xs font-bold text-gallifrey transition-colors hover:bg-grass-mid"
+            >
+              View project <span aria-hidden="true">→</span>
+            </Link>
+          )}
+          <button
+            className="cursor-pointer border-b border-grass pb-1 text-xs leading-[normal] font-semibold text-grass"
+            type="button"
+            onClick={startNewRequest}
+          >
+            Submit another request <span aria-hidden="true">↗</span>
+          </button>
+        </div>
       </section>
     );
   }
@@ -210,6 +247,58 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
           A clear, honest overview helps us direct support where it can have the greatest effect.
         </p>
       </section>
+
+      <div className="grid gap-6 sm:grid-cols-2">
+        <section className="w-full">
+          <label className="mb-3.25 block text-lg font-semibold tracking-tight" htmlFor="title">
+            Project name
+            {role === "applicant" && (
+              <>
+                {" "}
+                <span className="text-grass" aria-hidden="true">
+                  *
+                </span>
+              </>
+            )}
+          </label>
+          <input
+            id="title"
+            name="title"
+            type="text"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="e.g. Safe Water for Primary School"
+            required={role === "applicant"}
+            disabled={role === "reviewer"}
+            className={`${fieldControl} block min-h-13.75 rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-3.5 focus:border-grass focus:bg-grey-light`}
+          />
+        </section>
+
+        <section className="w-full">
+          <label className="mb-3.25 block text-lg font-semibold tracking-tight" htmlFor="location">
+            Location
+            {role === "applicant" && (
+              <>
+                {" "}
+                <span className="text-grass" aria-hidden="true">
+                  *
+                </span>
+              </>
+            )}
+          </label>
+          <input
+            id="location"
+            name="location"
+            type="text"
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+            placeholder="e.g. Lengiloriti, Tanzania"
+            required={role === "applicant"}
+            disabled={role === "reviewer"}
+            className={`${fieldControl} block min-h-13.75 rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-3.5 focus:border-grass focus:bg-grey-light`}
+          />
+        </section>
+      </div>
 
       {textFields.map((field) => (
         <div key={field.name} className="flex flex-row items-end gap-4">
@@ -533,7 +622,7 @@ function formatDisplayDate(value: string) {
   return date ? shortDateFormatter.format(date) : "";
 }
 
-function DateField({
+export function DateField({
   name,
   label,
   value,
@@ -541,6 +630,7 @@ function DateField({
   error = "",
   required = false,
   disabled = false,
+  className = formSection,
 }: {
   name: string;
   label: string;
@@ -549,6 +639,7 @@ function DateField({
   error?: string;
   required?: boolean;
   disabled?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<"month" | "year" | null>(null);
@@ -644,7 +735,7 @@ function DateField({
   }
 
   return (
-    <section className={formSection}>
+    <section className={className}>
       <p id={`${name}-label`} className="mb-3.25 block text-lg font-semibold tracking-tight">
         {label}
         {required && (

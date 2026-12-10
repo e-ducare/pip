@@ -3,10 +3,20 @@ import { auth } from "@/lib/auth";
 
 export async function proxy(request: NextRequest) {
   // Validating here also renews the session cookie, which Server Components cannot set.
-  const { headers, response: session } = await auth.api.getSession({
-    headers: request.headers,
-    returnHeaders: true,
-  });
+  let headers: Headers;
+  let session: unknown;
+  try {
+    const result = await auth.api.getSession({
+      headers: request.headers,
+      returnHeaders: true,
+    });
+    headers = result.headers;
+    session = result.response;
+  } catch (error) {
+    console.error("Unable to validate the session:", error);
+    headers = new Headers();
+    session = null;
+  }
   if (!session) {
     // API callers need a status code; following a redirect would hand them the login page.
     if (request.nextUrl.pathname.startsWith("/api/")) {

@@ -1,22 +1,10 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
+import { validateInfrastructureSubmission } from "@/lib/project-validation";
+import { isAdminUser } from "@/lib/projects";
 
 export const runtime = "nodejs";
-
-type Submission = {
-  situation?: string;
-  risk?: string;
-  goal?: string;
-  mission?: string;
-  change?: string;
-  sustainability?: string;
-  additionalInfo?: string;
-  people?: { name?: string; info?: string; familyMembers?: string; age?: string }[];
-  costs?: { description?: string; amount?: string; category?: string }[];
-};
-
-const toNumber = (value?: string) => (value ? Number(value) : null);
 
 export async function POST(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -24,68 +12,106 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Sign in to submit." }, { status: 401 });
   }
 
-  let submission: Submission;
+  let rawBody: unknown;
   try {
-    submission = await request.json();
+    rawBody = await request.json();
   } catch {
     return Response.json({ ok: false, error: "Invalid submission data." }, { status: 400 });
   }
 
-  // Blank rows from the form's starter rows are skipped.
-  const people = (Array.isArray(submission.people) ? submission.people : []).filter(
-    (person) => person.name || person.info || person.familyMembers || person.age,
-  );
-  const costs = (Array.isArray(submission.costs) ? submission.costs : []).filter(
-    (cost) => cost.description || cost.amount || cost.category,
-  );
+  const validated = validateInfrastructureSubmission(rawBody);
+  if (!validated.ok) {
+    return Response.json({ ok: false, error: validated.error }, { status: 400 });
+  }
+
+  const submission = validated.data;
+  const admin = await isAdminUser(session.user);
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{ project_id: string }>(
-      `insert into infrastructure_form
-        (situation, risk, goal, educare_mission_adherence, change, sustainability, additional_info, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
-       returning project_id`,
+
+    const programResult = await client.query<{ id: string; manager_id: string }>(
+      `select id, manager_id from public.programs where id = $1`,
+      [submission.programId],
+    );
+    const program = programResult.rows[0];
+    if (!program) {
+      await client.query("ROLLBACK");
+      return Response.json({ ok: false, error: "Selected program was not found." }, { status: 404 });
+    }
+
+    if (!admin && program.manager_id !== session.user.id) {
+      await client.query("ROLLBACK");
+      return Response.json(
+        { ok: false, error: "You are not authorized to submit projects for this program." },
+        { status: 403 },
+      );
+    }
+
+    const projectResult = await client.query<{ id: string }>(
+      `insert into public.projects
+        (program_id, created_by, project_type, title, location, status, current_round)
+       values ($1, $2, $3, $4, $5, 'submitted', 1)
+       returning id`,
       [
+        submission.programId,
+        session.user.id,
+        submission.projectType,
+        submission.title,
+        submission.location,
+      ],
+    );
+    const projectId = projectResult.rows[0].id;
+
+    await client.query(
+      `insert into public.infrastructure_requests
+        (project_id, situation, risk, goal, mission_adherence, change, sustainability, funds_needed_by, additional_info)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        projectId,
         submission.situation,
         submission.risk,
         submission.goal,
         submission.mission,
         submission.change,
         submission.sustainability,
+        submission.fundsNeededBy,
         submission.additionalInfo,
-        session.user.id,
       ],
     );
-    const projectId = rows[0].project_id;
 
-    for (const person of people) {
+    for (let index = 0; index < submission.beneficiaries.length; index += 1) {
+      const person = submission.beneficiaries[index];
       await client.query(
-        `insert into "Beneficiaries" (name, additional_info, family_members, age, project_id)
-         values ($1, $2, $3, $4, $5)`,
+        `insert into public.beneficiaries
+          (project_id, name, additional_info, family_members, age, sort_order)
+         values ($1, $2, $3, $4, $5, $6)`,
         [
-          person.name,
-          person.info || null,
-          toNumber(person.familyMembers),
-          toNumber(person.age),
           projectId,
+          person.name,
+          person.additionalInfo,
+          person.familyMembers,
+          person.age,
+          index,
         ],
       );
     }
 
-    for (const cost of costs) {
+    for (let index = 0; index < submission.costs.length; index += 1) {
+      const cost = submission.costs[index];
       await client.query(
-        `insert into projected_costs (desc_of_items, amount, "NRC/RC", project_id)
-         values ($1, $2, $3, $4)`,
-        [cost.description, toNumber(cost.amount), cost.category, projectId],
+        `insert into public.project_costs
+          (project_id, description, amount, category, sort_order)
+         values ($1, $2, $3, $4, $5)`,
+        [projectId, cost.description, cost.amount, cost.category, index],
       );
     }
 
     await client.query("COMMIT");
-    return Response.json({ ok: true }, { status: 201 });
+    return Response.json({ ok: true, projectId }, { status: 201 });
   } catch (error) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     console.error("Failed to save infrastructure submission:", error);
     return Response.json({ ok: false, error: "Could not save submission." }, { status: 500 });
   } finally {

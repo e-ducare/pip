@@ -1,25 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ArrowLeft,
-  BadgeCheck,
-  Eye,
-  EyeOff,
-  KeyRound,
-  UserRound,
-} from "lucide-react";
+import { ArrowLeft, BadgeCheck, Eye, EyeOff, KeyRound, UserRound } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,12 +28,7 @@ function PasswordInput({
 }) {
   return (
     <div className="relative">
-      <Input
-        id={id}
-        type={visible ? "text" : "password"}
-        className="pr-10"
-        {...props}
-      />
+      <Input id={id} type={visible ? "text" : "password"} className="pr-10" {...props} />
       <Button
         type="button"
         variant="ghost"
@@ -144,6 +126,9 @@ export default function ProfilePage() {
     session?.user && nameDraft?.userId === session.user.id
       ? nameDraft.value
       : (session?.user.name ?? "");
+  const savedName = session?.user.name ?? "";
+  const isNameEdited =
+    Boolean(session?.user) && name.trim().length > 0 && name.trim() !== savedName.trim();
   const [isSavingName, setIsSavingName] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [nameStatus, setNameStatus] = useState<string | null>(null);
@@ -161,9 +146,7 @@ export default function ProfilePage() {
   const handleSaveName = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!session) {
-      setNameError(
-        "Unable to load your profile. Please refresh and try again.",
-      );
+      setNameError("Unable to load your profile. Please refresh and try again.");
       return;
     }
     const updatedName = name.trim();
@@ -177,23 +160,18 @@ export default function ProfilePage() {
     setNameStatus(null);
     try {
       const { error } = await authClient.updateUser({ name: updatedName });
-      if (error)
-        throw new Error(error.message || "Unable to update your name.");
+      if (error) throw new Error(error.message || "Unable to update your name.");
       setNameDraft({ userId: session.user.id, value: updatedName });
       await refetch();
       setNameStatus("Your name has been updated.");
     } catch (error: unknown) {
-      setNameError(
-        error instanceof Error ? error.message : "Unable to update your name.",
-      );
+      setNameError(error instanceof Error ? error.message : "Unable to update your name.");
     } finally {
       setIsSavingName(false);
     }
   };
 
-  const handleChangePassword = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
+  const handleChangePassword = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setPasswordError(null);
     setPasswordStatus(null);
@@ -222,11 +200,7 @@ export default function ProfilePage() {
       setShowConfirmPassword(false);
       setPasswordStatus("Your password has been changed.");
     } catch (error: unknown) {
-      setPasswordError(
-        error instanceof Error
-          ? error.message
-          : "Unable to change your password.",
-      );
+      setPasswordError(error instanceof Error ? error.message : "Unable to change your password.");
     } finally {
       setIsChangingPassword(false);
     }
@@ -260,9 +234,7 @@ export default function ProfilePage() {
         <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Account
         </p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
-          Profile settings
-        </h1>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">Profile settings</h1>
       </div>
 
       {isPending ? (
@@ -283,9 +255,7 @@ export default function ProfilePage() {
                 <UserRound aria-hidden="true" className="size-5" />
                 Personal information
               </CardTitle>
-              <CardDescription>
-                Update the name shown in your account.
-              </CardDescription>
+              <CardDescription>Update the name shown in your account.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSaveName} className="space-y-5">
@@ -341,7 +311,13 @@ export default function ProfilePage() {
                 )}
                 <Button
                   type="submit"
-                  disabled={isPending || isSavingName || !session}
+                  variant={isNameEdited ? "default" : "ghost"}
+                  className={
+                    isNameEdited
+                      ? undefined
+                      : "bg-grey-mid text-body hover:bg-grey-mid disabled:opacity-100"
+                  }
+                  disabled={isPending || isSavingName || !session || !isNameEdited}
                 >
                   {isSavingName ? "Saving..." : "Save changes"}
                 </Button>
@@ -356,8 +332,7 @@ export default function ProfilePage() {
                 Password
               </CardTitle>
               <CardDescription>
-                Change your password using your current password or reset your
-                password
+                Change your password using your current password or reset your password
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -370,14 +345,10 @@ export default function ProfilePage() {
                       autoComplete="current-password"
                       required
                       value={currentPassword}
-                      onChange={(event) =>
-                        setCurrentPassword(event.target.value)
-                      }
+                      onChange={(event) => setCurrentPassword(event.target.value)}
                       disabled={isChangingPassword}
                       visible={showCurrentPassword}
-                      onToggleVisibility={() =>
-                        setShowCurrentPassword((visible) => !visible)
-                      }
+                      onToggleVisibility={() => setShowCurrentPassword((visible) => !visible)}
                       toggleLabel="current password"
                     />
                   </div>
@@ -392,33 +363,23 @@ export default function ProfilePage() {
                       onChange={(event) => setNewPassword(event.target.value)}
                       disabled={isChangingPassword}
                       visible={showNewPassword}
-                      onToggleVisibility={() =>
-                        setShowNewPassword((visible) => !visible)
-                      }
+                      onToggleVisibility={() => setShowNewPassword((visible) => !visible)}
                       toggleLabel="new password"
                     />
-                    <p className="text-sm text-muted-foreground">
-                      Use at least 8 characters.
-                    </p>
+                    <p className="text-sm text-muted-foreground">Use at least 8 characters.</p>
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="confirm-password">
-                      Confirm new password
-                    </Label>
+                    <Label htmlFor="confirm-password">Confirm new password</Label>
                     <PasswordInput
                       id="confirm-password"
                       autoComplete="new-password"
                       minLength={8}
                       required
                       value={confirmPassword}
-                      onChange={(event) =>
-                        setConfirmPassword(event.target.value)
-                      }
+                      onChange={(event) => setConfirmPassword(event.target.value)}
                       disabled={isChangingPassword}
                       visible={showConfirmPassword}
-                      onToggleVisibility={() =>
-                        setShowConfirmPassword((visible) => !visible)
-                      }
+                      onToggleVisibility={() => setShowConfirmPassword((visible) => !visible)}
                       toggleLabel="confirm new password"
                     />
                   </div>
@@ -434,9 +395,7 @@ export default function ProfilePage() {
                   )}
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={isChangingPassword}>
-                      {isChangingPassword
-                        ? "Changing password..."
-                        : "Update password"}
+                      {isChangingPassword ? "Changing password..." : "Update password"}
                     </Button>
                     <Button
                       type="button"
@@ -474,9 +433,7 @@ export default function ProfilePage() {
           <Card>
             <CardHeader>
               <CardTitle>Sign out</CardTitle>
-              <CardDescription>
-                Sign out of your account on this device.
-              </CardDescription>
+              <CardDescription>Sign out of your account on this device.</CardDescription>
             </CardHeader>
             <CardContent>
               <SignOutButton />

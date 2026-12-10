@@ -19,7 +19,11 @@ export function SignOutButton() {
       router.push("/auth/login");
       router.refresh();
     } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "Unable to sign out. Please try again.");
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Unable to sign out. Please try again.",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -32,7 +36,12 @@ export function SignOutButton() {
           {error}
         </p>
       )}
-      <Button type="button" variant="outline" onClick={handleSignOut} disabled={isLoading}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleSignOut}
+        disabled={isLoading}
+      >
         {isLoading ? "Signing out..." : "Sign out"}
       </Button>
     </div>
