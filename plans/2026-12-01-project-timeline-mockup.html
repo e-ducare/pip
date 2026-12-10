@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project timeline mockup</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 32px; background: #f9fafb; color: #1f2937; }
+  h2 { margin: 0 0 4px; }
+  .subtitle { color: #6b7280; margin: 0 0 20px; }
+</style>
+</head>
+<body>
+<!-- Visual reference for plans/2026-12-01-project-timeline.md. The spec wins where they differ. -->
+<style>
+  .tl { font-size: 13px; color: #1f2937; }
+  .tl .muted { color: #6b7280; }
+  .frame { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; }
+  .frame-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin: 0 0 6px; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex: none; box-sizing: border-box; }
+  .done { background: #16a34a; color: #fff; }
+  .now { background: #fff; border: 4px solid #2563eb; }
+  .todo { background: #fff; border: 2px solid #d1d5db; }
+  .wait { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 8px; padding: 10px 12px; }
+  .wait b { display: block; margin-bottom: 2px; }
+  .amber { color: #b45309; font-weight: 600; }
+  .red { color: #dc2626; font-weight: 600; }
+
+  /* desktop: horizontal */
+  .h-steps { display: grid; grid-template-columns: repeat(12, 1fr); }
+  .h-step { text-align: center; font-size: 11px; line-height: 1.3; position: relative; padding-top: 0; }
+  .h-step .bar { display: flex; align-items: center; height: 18px; margin-bottom: 6px; }
+  .h-step .ln { flex: 1; height: 2px; background: #e5e7eb; }
+  .h-step .ln.g { background: #16a34a; }
+  .h-step .ln.x { visibility: hidden; }
+  .h-step .name { font-weight: 500; }
+  .h-step.cur .name { color: #2563eb; font-weight: 700; }
+  .h-step.later { color: #9ca3af; }
+
+  /* mobile: vertical */
+  .phone { width: 300px; border: 1px solid #d1d5db; border-radius: 22px; padding: 18px 14px; background: #fff; }
+  .v-row { display: flex; gap: 10px; align-items: flex-start; }
+  .v-rail { display: flex; flex-direction: column; align-items: center; }
+  .v-rail .ln { width: 2px; flex: 1; min-height: 14px; background: #e5e7eb; }
+  .v-rail .ln.g { background: #16a34a; }
+  .v-body { padding-bottom: 10px; flex: 1; }
+  .v-row.later .v-body { color: #9ca3af; }
+
+  .states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+</style>
+
+<div class="tl">
+<h2>Horizontal on desktop, vertical on mobile</h2>
+<p class="subtitle">An infrastructure project just submitted, waiting on the Board in phase 2. Today is 10 Aug 2026, so the 15 Aug deadline is 5 days away and shows in amber.</p>
+
+<!-- DESKTOP -->
+<p class="frame-label">Desktop</p>
+<div class="frame" style="margin-bottom:24px">
+  <div class="h-steps">
+    <div class="h-step"><div class="bar"><span class="ln x"></span><span class="dot done">✓</span><span class="ln g"></span></div><div class="name">Request</div><div class="muted">Applicant</div><div class="muted">31 Jul</div></div>
+    <div class="h-step cur"><div class="bar"><span class="ln g"></span><span class="dot now"></span><span class="ln"></span></div><div class="name">Approval</div><div class="muted">Board</div><div class="amber">15 Aug</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Dataroom</div><div>Applicant</div><div>31 Aug</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">L&amp;F Check</div><div>L&amp;F Director</div><div>8 Sep</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Sign-off</div><div>Board</div><div>15 Sep</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Marketing</div><div>Marketing Dir.</div><div>30 Sep</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Fundraising</div><div>Fundraising Dir.</div><div>15 Oct</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">End of Fundraising</div><div>Fundraising Dir.</div><div>30 Dec 2027</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Send Money</div><div>Fundraising Dir.</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Implementation</div><div>Applicant</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln"></span></div><div class="name">Monitoring</div><div>Board, Dept. Heads</div></div>
+    <div class="h-step later"><div class="bar"><span class="ln"></span><span class="dot todo"></span><span class="ln x"></span></div><div class="name">Communicate</div><div>Marketing Dir.</div></div>
+  </div>
+  <div class="wait" style="margin-top:18px;max-width:420px">
+    <b>Waiting on the Board</b>
+    Approve the project and define milestones. Due <span class="amber">15 Aug</span>.
+  </div>
+</div>
+
+<!-- MOBILE + STATES -->
+<div style="display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap">
+  <div>
+    <p class="frame-label">Mobile</p>
+    <div class="phone">
+      <div class="wait" style="margin-bottom:14px">
+        <b>Waiting on the Board</b>
+        Approve the project and define milestones. Due <span class="amber">15 Aug</span>.
+      </div>
+      <div class="v-row"><div class="v-rail"><span class="dot done">✓</span><span class="ln g"></span></div><div class="v-body">Request <span class="muted">· Applicant · 31 Jul</span></div></div>
+      <div class="v-row"><div class="v-rail"><span class="dot now"></span><span class="ln"></span></div><div class="v-body"><b style="color:#2563eb">Approval</b> <span class="muted">· Board ·</span> <span class="amber">15 Aug</span></div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Dataroom · Applicant · 31 Aug</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">L&amp;F Check · L&amp;F Director · 8 Sep</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Sign-off · Board · 15 Sep</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Marketing · Marketing Dir. · 30 Sep</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Fundraising · Fundraising Dir. · 15 Oct</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">End of Fundraising · Fundraising Dir. · 30 Dec 2027</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Send Money · Fundraising Dir.</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Implementation · Applicant</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span><span class="ln"></span></div><div class="v-body">Monitoring · Board, Dept. Heads</div></div>
+      <div class="v-row later"><div class="v-rail"><span class="dot todo"></span></div><div class="v-body" style="padding-bottom:0">Communicate · Marketing Dir.</div></div>
+    </div>
+  </div>
+
+  <div style="flex:1;min-width:420px">
+    <p class="frame-label">Deadline colours (current phase only)</p>
+    <div class="states">
+      <div><div class="muted" style="margin-bottom:4px">More than 7 days left</div><div class="wait"><b>Waiting on the Board</b>Approve the project and define milestones. Due 15 Aug.</div></div>
+      <div><div class="muted" style="margin-bottom:4px">7 days or fewer, up to the due date</div><div class="wait"><b>Waiting on the Board</b>Approve the project and define milestones. Due <span class="amber">15 Aug</span>.</div></div>
+      <div><div class="muted" style="margin-bottom:4px">From the day after the due date</div><div class="wait"><b>Waiting on the Board</b>Approve the project and define milestones. Due <span class="red">15 Aug</span>.</div></div>
+    </div>
+  </div>
+</div>
+</div>
+</body>
+</html>
