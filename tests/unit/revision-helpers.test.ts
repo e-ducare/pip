@@ -7,7 +7,7 @@ import {
 import type {
   Beneficiary,
   ProjectCost,
-} from "@/app/protected/projects/new/feedback-reviewer/feedback-data";
+} from "@/app/protected/projects/[id]/feedback-reviewer/feedback-data";
 
 describe("isTextEdited", () => {
   it("ignores whitespace-only changes and empty required text", () => {

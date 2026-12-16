@@ -27,7 +27,7 @@ type OpenMenu = "email" | "roles" | null;
 const maxUserNameLength = 100;
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const isAllowedEduCareEmail = (email: string) =>
-  /^[A-Za-z0-9._%+\-]+@e-ducare\.org$/.test(email.trim());
+  /^[A-Za-z0-9._%+-]+@e-ducare\.org$/.test(email.trim());
 const normalizeUserName = (name: string) => name.trim().toLowerCase();
 const availableEmails = ["alex@e-ducare.org", "maya@e-ducare.org", "sam@e-ducare.org"];
 const availableRoles = roles;
@@ -98,13 +98,6 @@ export default function AdminUsersClient({
   const removableSelectedUserIds = selectedUserIds.filter((userId) =>
     users.some((user) => user.id === userId && !user.roles.includes("admin")),
   );
-
-  useEffect(() => {
-    const removableUserIds = new Set(
-      users.filter((user) => !user.roles.includes("admin")).map((user) => user.id),
-    );
-    setSelectedUserIds((currentIds) => currentIds.filter((userId) => removableUserIds.has(userId)));
-  }, [users]);
 
   useEffect(() => {
     if (!isAddUserOpen) return;
@@ -963,7 +956,7 @@ export default function AdminUsersClient({
               Delete users?
             </h2>
             <p id="delete-users-description" className="mt-3 text-sm leading-6 text-slate-600">
-              Do you wish to proceed and delete {selectedUserIds.length} users?
+              Do you wish to proceed and delete {removableSelectedUserIds.length} users?
             </p>
             <div className="mt-7 flex justify-end gap-3">
               <button
