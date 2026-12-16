@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { DataroomAuditEvent, DataroomStatus } from "./dataroom-types";
+import type { DataroomAuditEvent, DataroomStatus } from "@/lib/dataroom";
 
 const STATUS_META: Record<DataroomStatus, { label: string; classes: string; dotClasses: string }> =
   {
@@ -44,16 +44,25 @@ export function DataroomHeader({
   mode,
   status,
   round,
+  previewMode = false,
+  canSwitchView = false,
+  showProjectLink = false,
 }: {
   projectId: string;
   mode: "upload" | "review";
   status: DataroomStatus;
   round: number;
+  previewMode?: boolean;
+  canSwitchView?: boolean;
+  showProjectLink?: boolean;
 }) {
-  const otherHref =
-    mode === "upload"
-      ? `/protected/projects/${projectId}/review`
-      : `/protected/projects/${projectId}/upload`;
+  const otherHref = previewMode
+    ? mode === "upload"
+      ? `/protected/projects/${projectId}/dataroom-reviewer`
+      : `/protected/projects/${projectId}/dataroom-applicant`
+    : mode === "upload"
+      ? `/protected/projects/${projectId}/dataroom?view=reviewer`
+      : `/protected/projects/${projectId}/dataroom?view=applicant`;
   const otherLabel = mode === "upload" ? "Reviewer view" : "Applicant view";
 
   return (
@@ -77,12 +86,22 @@ export function DataroomHeader({
 
       <div className="flex flex-wrap items-center gap-2.5">
         <DataroomStatusPill status={status} round={round} />
-        <Link
-          href={otherHref}
-          className="rounded-full border border-grey-mid bg-gallifrey px-3 py-1 text-[11px] font-semibold text-body transition-colors hover:border-grey-ink hover:bg-grey-light"
-        >
-          {otherLabel} →
-        </Link>
+        {!previewMode && showProjectLink && (
+          <Link
+            href={`/protected/projects/${projectId}`}
+            className="rounded-full border border-grey-mid bg-gallifrey px-3 py-1 text-[11px] font-semibold text-body transition-colors hover:border-grey-ink hover:bg-grey-light"
+          >
+            ← Project overview
+          </Link>
+        )}
+        {(previewMode || canSwitchView) && (
+          <Link
+            href={otherHref}
+            className="rounded-full border border-grey-mid bg-gallifrey px-3 py-1 text-[11px] font-semibold text-body transition-colors hover:border-grey-ink hover:bg-grey-light"
+          >
+            {otherLabel} →
+          </Link>
+        )}
       </div>
     </header>
   );

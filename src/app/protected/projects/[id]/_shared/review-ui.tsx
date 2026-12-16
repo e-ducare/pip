@@ -2,25 +2,41 @@ import type { ReviewStatus } from "../feedback-reviewer/feedback-data";
 
 export type BadgeStatus = ReviewStatus | "updated" | "locked";
 
-function badgeLabel(status: BadgeStatus) {
+export type DataroomBadgeStatus = "replacement_required" | "rejected_optional" | "required_missing";
+
+export type StatusBadgeProps =
+  | { scope?: "review"; status: BadgeStatus }
+  | { scope: "dataroom"; status: BadgeStatus | DataroomBadgeStatus };
+
+type AnyBadgeStatus = BadgeStatus | DataroomBadgeStatus;
+
+function badgeLabel(status: AnyBadgeStatus) {
   if (status === "approved") return "Approved";
   if (status === "locked") return "Approved · Locked";
   if (status === "updated") return "Updated";
   if (status === "changes_requested") return "Changes requested";
+  if (status === "replacement_required") return "Replacement required";
+  if (status === "rejected_optional") return "Rejected · Optional";
+  if (status === "required_missing") return "Required";
   return "Awaiting review";
 }
 
-function badgeClasses(status: BadgeStatus) {
+function badgeClasses(status: AnyBadgeStatus) {
   if (status === "approved" || status === "locked" || status === "updated") {
     return "border-grass/25 bg-cucumber text-grass-dark";
   }
-  if (status === "changes_requested") {
+  if (
+    status === "changes_requested" ||
+    status === "replacement_required" ||
+    status === "rejected_optional" ||
+    status === "required_missing"
+  ) {
     return "border-red-300 bg-red-50 text-red-700";
   }
   return "border-grey-mid bg-grey-light text-grey-ink";
 }
 
-export function StatusBadge({ status }: { status: BadgeStatus }) {
+export function StatusBadge({ status }: StatusBadgeProps) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-[0.04em] ${badgeClasses(status)}`}
@@ -74,4 +90,3 @@ export function SectionHeading({
     </div>
   );
 }
-
