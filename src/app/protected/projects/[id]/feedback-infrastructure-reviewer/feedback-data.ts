@@ -1,6 +1,7 @@
 export type Beneficiary = {
   id: string;
-  name: string;
+  firstname: string;
+  surname: string;
   info: string;
   familyMembers: string;
   age: string;
@@ -74,21 +75,24 @@ export const narrativeFields: {
 export const initialBeneficiaries: Beneficiary[] = [
   {
     id: "student-group-01",
-    name: "Asha Devi",
+    firstname: "Asha",
+    surname: "Devi",
     info: "Grade 5 student; lives near the school",
     familyMembers: "5",
     age: "10",
   },
   {
     id: "student-group-02",
-    name: "Ravi Kumar",
+    firstname: "Ravi",
+    surname: "Kumar",
     info: "Grade 7 student; household uses the school hand pump",
     familyMembers: "4",
     age: "12",
   },
   {
     id: "student-group-03",
-    name: "Meena Singh",
+    firstname: "Meena",
+    surname: "Singh",
     info: "Grade 4 student",
     familyMembers: "6",
     age: "9",

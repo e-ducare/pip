@@ -7,7 +7,7 @@ import {
 import type {
   Beneficiary,
   ProjectCost,
-} from "@/app/protected/projects/[id]/feedback-reviewer/feedback-data";
+} from "@/app/protected/projects/[id]/feedback-infrastructure-reviewer/feedback-data";
 
 describe("isTextEdited", () => {
   it("ignores whitespace-only changes and empty required text", () => {
@@ -26,7 +26,8 @@ describe("areBeneficiariesEdited", () => {
   const initial: Beneficiary[] = [
     {
       id: "row-1",
-      name: "Student A",
+      firstname: "Student",
+      surname: "A",
       info: "Grade 5",
       familyMembers: "4",
       age: "10",
@@ -34,26 +35,22 @@ describe("areBeneficiariesEdited", () => {
   ];
 
   it("returns false when unchanged or invalid", () => {
-    expect(
-      areBeneficiariesEdited([{ ...initial[0], id: "other-id" }], initial),
-    ).toBe(false);
+    expect(areBeneficiariesEdited([{ ...initial[0], id: "other-id" }], initial)).toBe(false);
     expect(areBeneficiariesEdited([], initial)).toBe(false);
-    expect(
-      areBeneficiariesEdited([{ ...initial[0], name: " " }], initial),
-    ).toBe(false);
+    expect(areBeneficiariesEdited([{ ...initial[0], firstname: " " }], initial)).toBe(false);
+    expect(areBeneficiariesEdited([{ ...initial[0], surname: " " }], initial)).toBe(false);
   });
 
   it("returns true when a valid field is updated or a valid row is added", () => {
-    expect(
-      areBeneficiariesEdited([{ ...initial[0], info: "Grade 6" }], initial),
-    ).toBe(true);
+    expect(areBeneficiariesEdited([{ ...initial[0], info: "Grade 6" }], initial)).toBe(true);
     expect(
       areBeneficiariesEdited(
         [
           ...initial,
           {
             id: "row-2",
-            name: "Student B",
+            firstname: "Student",
+            surname: "B",
             info: "",
             familyMembers: "3",
             age: "9",
@@ -76,21 +73,13 @@ describe("areCostsEdited", () => {
   ];
 
   it("returns false when unchanged or invalid", () => {
-    expect(areCostsEdited([{ ...initial[0], id: "other-id" }], initial)).toBe(
-      false,
-    );
+    expect(areCostsEdited([{ ...initial[0], id: "other-id" }], initial)).toBe(false);
     expect(areCostsEdited([], initial)).toBe(false);
-    expect(areCostsEdited([{ ...initial[0], amount: "" }], initial)).toBe(
-      false,
-    );
+    expect(areCostsEdited([{ ...initial[0], amount: "" }], initial)).toBe(false);
   });
 
   it("returns true when a valid cost item changes", () => {
-    expect(areCostsEdited([{ ...initial[0], amount: "1200" }], initial)).toBe(
-      true,
-    );
-    expect(areCostsEdited([{ ...initial[0], category: "RC" }], initial)).toBe(
-      true,
-    );
+    expect(areCostsEdited([{ ...initial[0], amount: "1200" }], initial)).toBe(true);
+    expect(areCostsEdited([{ ...initial[0], category: "RC" }], initial)).toBe(true);
   });
 });

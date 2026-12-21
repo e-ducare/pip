@@ -1,8 +1,15 @@
 "use client";
 
 import { cn } from "cn";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { isAllowedCurrencyInput, type ProjectCurrency } from "@/lib/project-validation";
+import type { ProjectBeneficiaryRecord, ProjectCostRecord } from "@/lib/projects";
+import { CURRENCY_META, CurrencySelect } from "../_components/currency-select";
+import { DateField } from "../_components/date-field";
+import { FormActionBar, ProgressSavedBanner } from "../_components/form-action-bar";
+import { SubmittedConfirmation } from "../_components/submitted-confirmation";
+
+export { DateField };
 
 const kicker = "mb-1.75 text-[10px] font-bold tracking-[0.16em] text-grass uppercase";
 const muted = "text-grey-ink";
@@ -56,12 +63,30 @@ const textFields = [
   },
 ];
 
-type Person = { id: string; name: string; info: string; familyMembers: string; age: string };
+const fieldValuesByName = (data?: InfrastructureInitialData): Record<string, string> => ({
+  situation: data?.situation ?? "",
+  risk: data?.risk ?? "",
+  goal: data?.goal ?? "",
+  mission: data?.mission ?? "",
+  change: data?.change ?? "",
+  sustainability: data?.sustainability ?? "",
+  additionalInfo: data?.additionalInfo ?? "",
+});
+
+type Person = {
+  id: string;
+  firstname: string;
+  surname: string;
+  info: string;
+  familyMembers: string;
+  age: string;
+};
 type Cost = { id: string; description: string; amount: string; category: string };
 
 const newPerson = (): Person => ({
   id: crypto.randomUUID(),
-  name: "",
+  firstname: "",
+  surname: "",
   info: "",
   familyMembers: "",
   age: "",
@@ -91,25 +116,69 @@ function trimRows<T extends { id: string }>(rows: T[]) {
 export type Role = "applicant" | "reviewer";
 type Review = "approved" | "rejected";
 
+export type InfrastructureInitialData = {
+  projectId: string;
+  title: string;
+  location: string;
+  currency: ProjectCurrency;
+  situation: string;
+  risk: string;
+  goal: string;
+  mission: string;
+  change: string;
+  sustainability: string;
+  fundsNeededBy: string;
+  additionalInfo: string;
+  beneficiaries: ProjectBeneficiaryRecord[];
+  costs: ProjectCostRecord[];
+};
+
 export function InfrastructureForm({
   programId,
   role,
   isReviewing,
+  initialData,
 }: {
   programId: string;
   role?: Role;
   isReviewing: boolean;
+  initialData?: InfrastructureInitialData;
 }) {
-  const [title, setTitle] = useState("");
-  const [location, setLocation] = useState("");
-  const [people, setPeople] = useState(() => threeOf(newPerson));
-  const [costs, setCosts] = useState(() => threeOf(newCost));
+  const [projectId, setProjectId] = useState<string | null>(initialData?.projectId ?? null);
+  const [title, setTitle] = useState(initialData?.title ?? "");
+  const [location, setLocation] = useState(initialData?.location ?? "");
+  const [people, setPeople] = useState<Person[]>(() =>
+    initialData && initialData.beneficiaries.length > 0
+      ? initialData.beneficiaries.map((b) => ({
+          id: b.id || crypto.randomUUID(),
+          firstname: b.firstname,
+          surname: b.surname,
+          info: b.info,
+          familyMembers: b.familyMembers,
+          age: b.age,
+        }))
+      : threeOf(newPerson),
+  );
+  const [costs, setCosts] = useState<Cost[]>(() =>
+    initialData && initialData.costs.length > 0
+      ? initialData.costs.map((c) => ({
+          id: c.id || crypto.randomUUID(),
+          description: c.description,
+          amount: c.amount,
+          category: c.category,
+        }))
+      : threeOf(newCost),
+  );
+  const [currency, setCurrency] = useState<ProjectCurrency>(initialData?.currency ?? "USD");
   const [reviews, setReviews] = useState<Record<string, Review>>({});
-  const [fundsNeededBy, setFundsNeededBy] = useState("");
+  const [fundsNeededBy, setFundsNeededBy] = useState(initialData?.fundsNeededBy ?? "");
   const [dateError, setDateError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
   const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   let mode = "newForm";
 
   if (role == "applicant" && isReviewing) {
@@ -151,10 +220,13 @@ export function InfrastructureForm({
     // Disabled textareas are left out, so a reviewer sends only their feedback.
     const payload = {
       ...Object.fromEntries(new FormData(form)),
+      action: "submit" as const,
+      projectId: projectId ?? undefined,
       programId,
       projectType: "infrastructure" as const,
       title: title.trim(),
       location: location.trim(),
+      currency,
       fundsNeededBy,
       people: trimRows(people),
       costs: trimRows(costs),
@@ -176,6 +248,7 @@ export function InfrastructureForm({
         setError(result?.error || "We could not save your request. Please try again.");
         return;
       }
+      setProjectId(result.projectId ?? projectId);
       setSubmittedProjectId(result.projectId ?? "");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -185,59 +258,98 @@ export function InfrastructureForm({
     }
   }
 
+  async function handleSaveAndExit() {
+    setError("");
+    setDateError("");
+    if (!title.trim()) {
+      setError("Project Name must be filled before Saving the form");
+      document.getElementById("title")?.focus();
+      return;
+    }
+
+    const form = formRef.current;
+    const formEntries = form ? Object.fromEntries(new FormData(form)) : {};
+
+    setSaving(true);
+    try {
+      const response = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...formEntries,
+          action: "save_and_exit" as const,
+          projectId: projectId ?? undefined,
+          programId,
+          projectType: "infrastructure" as const,
+          title: title.trim(),
+          location: location.trim(),
+          currency,
+          fundsNeededBy,
+          people: trimRows(people),
+          costs: trimRows(costs),
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        projectId?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.ok) {
+        setError(result?.error || "We could not save your progress. Please try again.");
+        return;
+      }
+      if (result.projectId) setProjectId(result.projectId);
+      setSavedBanner(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setError("We could not save your progress. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function startNewRequest() {
+    setProjectId(null);
     setTitle("");
     setLocation("");
     setPeople(threeOf(newPerson));
     setCosts(threeOf(newCost));
+    setCurrency("USD");
     setReviews({});
     setFundsNeededBy("");
     setDateError("");
     setError("");
+    setSavedBanner(false);
     setSubmittedProjectId(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  if (savedBanner) {
+    return <ProgressSavedBanner />;
+  }
+
   if (submittedProjectId !== null) {
     return (
-      <section className="max-w-150 animate-in pt-25 pb-35 duration-500 fade-in slide-in-from-bottom-[18px] max-sm:pt-18">
-        <div
-          className="mb-9 grid size-16 place-items-center rounded-full border border-grass text-[30px] text-grass"
-          aria-hidden="true"
-        >
-          ✓
-        </div>
-        <p className={kicker}>Request received</p>
-        <h2 className="mb-4.5 text-[clamp(40px,7vw,72px)] leading-[1.08] font-bold tracking-[-0.045em]">
-          Your form was submitted.
-        </h2>
-        <p className={`max-w-97.5 leading-[1.6] ${muted}`}>
-          Thank you for sharing the details of your project. Your request has been recorded and is
-          ready for review.
-        </p>
-        <div className="mt-9.5 flex flex-wrap items-center gap-6">
-          {submittedProjectId && (
-            <Link
-              href={`/protected/projects/${submittedProjectId}`}
-              className="inline-flex items-center gap-2 rounded-[3px] border border-grass bg-grass px-5 py-3 text-xs font-bold text-gallifrey transition-colors hover:bg-grass-mid"
-            >
-              View project <span aria-hidden="true">→</span>
-            </Link>
-          )}
+      <SubmittedConfirmation
+        description="Thank you for sharing the details of your project. Your request has been recorded and is ready for review."
+        projectId={submittedProjectId}
+        secondaryAction={
           <button
-            className="cursor-pointer border-b border-grass pb-1 text-xs leading-[normal] font-semibold text-grass"
+            className="cursor-pointer border-b border-grey-mid pb-1 text-xs leading-[normal] font-semibold text-grey-ink hover:text-body"
             type="button"
             onClick={startNewRequest}
           >
-            Submit another request <span aria-hidden="true">↗</span>
+            Submit another request
           </button>
-        </div>
-      </section>
+        }
+      />
     );
   }
 
+  const initialTextValues = fieldValuesByName(initialData);
+
   return (
-    <form noValidate onSubmit={handleSubmit}>
+    <form ref={formRef} noValidate onSubmit={handleSubmit}>
       <section className="mb-17.5 max-w-155 max-sm:mb-13">
         <p className={kicker}>Tell us what is needed</p>
         <h2 className="max-w-145 text-[clamp(36px,6vw,62px)] leading-[1.08] font-bold tracking-[-0.045em]">
@@ -302,7 +414,12 @@ export function InfrastructureForm({
 
       {textFields.map((field) => (
         <div key={field.name} className="flex flex-row items-end gap-4">
-          <TextField {...field} required={role === "applicant"} disabled={role === "reviewer"} />
+          <TextField
+            {...field}
+            defaultValue={initialTextValues[field.name]}
+            required={role === "applicant"}
+            disabled={role === "reviewer"}
+          />
           {role === "reviewer" && (
             <>
               <div className="flex shrink-0 flex-col gap-2">
@@ -350,8 +467,9 @@ export function InfrastructureForm({
         />
         <Table
           headers={[
-            ["Name", "w-[29%]"],
-            ["Additional info", "w-[36%]"],
+            ["FirstName", "w-[17%]"],
+            ["Surname", "w-[17%]"],
+            ["Additional info", "w-[31%]"],
             [
               <>
                 N. family
@@ -372,9 +490,17 @@ export function InfrastructureForm({
                 <td className={cell}>
                   <input
                     className={cellControl}
-                    placeholder="Name"
-                    value={person.name}
-                    onChange={(event) => update({ name: event.target.value })}
+                    placeholder="First name"
+                    value={person.firstname}
+                    onChange={(event) => update({ firstname: event.target.value })}
+                  />
+                </td>
+                <td className={cell}>
+                  <input
+                    className={cellControl}
+                    placeholder="Surname"
+                    value={person.surname}
+                    onChange={(event) => update({ surname: event.target.value })}
                   />
                 </td>
                 <td className={cell}>
@@ -432,6 +558,7 @@ export function InfrastructureForm({
           <br />
           RC - recurring costs that repeat every set interval (eg: yearly)
         </p>
+        <CurrencySelect value={currency} onChange={setCurrency} className="mb-4" />
         <Table
           headers={[
             ["Description of items required", "w-[29%]"],
@@ -439,7 +566,7 @@ export function InfrastructureForm({
               <>
                 Amount
                 <br />
-                local currency
+                {currency}
               </>,
               "w-[36%]",
             ],
@@ -450,6 +577,7 @@ export function InfrastructureForm({
           {costs.map((cost) => {
             const update = (patch: Partial<Cost>) =>
               setCosts((rows) => updateRow(rows, cost.id, patch));
+            const currencyMeta = CURRENCY_META[currency];
             return (
               <tr key={cost.id}>
                 <td className={cell}>
@@ -464,11 +592,16 @@ export function InfrastructureForm({
                   <input
                     className={cellControl}
                     type="number"
+                    inputMode="decimal"
                     min="0"
-                    step="0.01"
-                    placeholder="$ 0.00"
+                    step={currencyMeta.step}
+                    placeholder={currencyMeta.placeholder}
                     value={cost.amount}
-                    onChange={(event) => update({ amount: event.target.value })}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (!isAllowedCurrencyInput(next)) return;
+                      update({ amount: next });
+                    }}
                   />
                 </td>
                 <td className={cell}>
@@ -518,26 +651,19 @@ export function InfrastructureForm({
         name="additionalInfo"
         label="Additional information"
         rows={2}
+        defaultValue={initialTextValues.additionalInfo}
         placeholder="If any."
         disabled={role === "reviewer"}
       />
 
-      <div className="mt-16.75 flex items-center justify-between gap-5 border-t border-grey-mid pt-6.25 max-sm:flex-col-reverse max-sm:items-stretch">
-        <p className={`text-[11px] max-sm:text-right ${muted}`}>
-          <span className="text-[20px] text-grass">*</span> Required fields
-        </p>
-        <button
-          className="flex min-w-47.5 cursor-pointer items-center justify-between gap-11.25 rounded-[3px] border border-grass bg-grass py-3.75 pr-4.25 pl-5 text-[13px] leading-[normal] font-bold text-gallifrey transition-[translate,background-color] duration-180 enabled:hover:-translate-y-0.5 enabled:hover:bg-grass-mid disabled:cursor-wait disabled:opacity-65 max-sm:w-full"
-          type="submit"
-          disabled={submitting}
-        >
-          <span>{submitBtnText}</span>
-          <span aria-hidden="true">→</span>
-        </button>
-      </div>
-      <p className="mt-4.25 min-h-5 text-right text-xs text-red-600" role="alert">
-        {error}
-      </p>
+      <FormActionBar
+        submitLabel={submitBtnText}
+        saving={saving}
+        submitting={submitting}
+        showSaveAndExit={role === "applicant"}
+        onSaveAndExit={() => void handleSaveAndExit()}
+        error={error}
+      />
     </form>
   );
 }
@@ -581,442 +707,6 @@ function TextField({
         required={required}
         className={`${fieldControl} block min-h-22 resize-y rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-4.25 focus:border-grass focus:bg-grey-light`}
       />
-    </section>
-  );
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-const longDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-const shortDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-function parseDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
-}
-
-function toISODate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function startOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function formatDisplayDate(value: string) {
-  const date = parseDate(value);
-  return date ? shortDateFormatter.format(date) : "";
-}
-
-export function DateField({
-  name,
-  label,
-  value,
-  onChange,
-  error = "",
-  required = false,
-  disabled = false,
-  className = formSection,
-}: {
-  name: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string;
-  required?: boolean;
-  disabled?: boolean;
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState<"month" | "year" | null>(null);
-  const [viewDate, setViewDate] = useState(() => startOfMonth(parseDate(value) ?? new Date()));
-  const containerRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const selectedDate = parseDate(value);
-  const todayValue = toISODate(new Date());
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
-  const leadingDays = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const days = Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(year, month, index - leadingDays + 1);
-    return {
-      date,
-      value: toISODate(date),
-      outside: index < leadingDays || index >= leadingDays + daysInMonth,
-    };
-  });
-  const currentYear = new Date().getFullYear();
-  const firstYear = Math.min(currentYear, year);
-  const lastYear = Math.max(currentYear + 20, year);
-  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
-
-  useEffect(() => {
-    if (!open) return;
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-        setMenu(null);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (menu) {
-        setMenu(null);
-        return;
-      }
-      setOpen(false);
-      buttonRef.current?.focus();
-    }
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open, menu]);
-
-  useEffect(() => {
-    if (!menu) return;
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!menuRef.current?.contains(event.target as Node)) setMenu(null);
-    }
-
-    menuRef.current
-      ?.querySelector<HTMLElement>('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest" });
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [menu]);
-
-  function toggleCalendar() {
-    setMenu(null);
-    if (!open) setViewDate(startOfMonth(selectedDate ?? new Date()));
-    setOpen((current) => !current);
-  }
-
-  function changeMonth(offset: number) {
-    setMenu(null);
-    setViewDate((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
-  }
-
-  function showCurrentMonth() {
-    setMenu(null);
-    setViewDate(startOfMonth(new Date()));
-  }
-
-  function selectDate(date: Date) {
-    setMenu(null);
-    onChange(toISODate(date));
-    setViewDate(startOfMonth(date));
-    setOpen(false);
-    buttonRef.current?.focus();
-  }
-
-  return (
-    <section className={className}>
-      <p id={`${name}-label`} className="mb-3.25 block text-lg font-semibold tracking-tight">
-        {label}
-        {required && (
-          <>
-            {" "}
-            <span className="text-grass" aria-hidden="true">
-              *
-            </span>
-          </>
-        )}
-      </p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div ref={containerRef} className="relative">
-          <button
-            ref={buttonRef}
-            id={name}
-            type="button"
-            className={cn(
-              "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-grey-mid bg-gallifrey px-4 text-[13px] leading-[normal] font-semibold text-body transition-colors duration-180 hover:border-grass hover:bg-cucumber focus-visible:border-grass focus-visible:ring-3 focus-visible:ring-grass/20 focus-visible:outline-none aria-expanded:border-grass aria-expanded:bg-cucumber disabled:cursor-not-allowed disabled:opacity-50",
-              error && "border-red-400 focus-visible:border-red-400 focus-visible:ring-red-400/20",
-            )}
-            aria-describedby={error ? `${name}-label ${name}-error` : `${name}-label`}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-controls={open ? `${name}-calendar` : undefined}
-            aria-invalid={Boolean(error)}
-            aria-required={required}
-            disabled={disabled}
-            onClick={toggleCalendar}
-          >
-            <svg
-              className="size-4 text-grass"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="5" width="18" height="16" rx="2" />
-              <path d="M16 3v4M8 3v4M3 10h18" />
-            </svg>
-            <span>Select Date</span>
-          </button>
-
-          {open && (
-            <div
-              id={`${name}-calendar`}
-              role="dialog"
-              aria-label={`Choose a date for ${label}`}
-              className="absolute top-[calc(100%+0.5rem)] left-0 z-30 w-72 origin-top-left animate-in rounded-lg border border-grey-mid bg-gallifrey p-3.5 shadow-[0_18px_45px_rgb(28_53_87_/_14%)] duration-150 fade-in-0 zoom-in-95"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div ref={menuRef} className="flex items-center gap-1">
-                  <div className="relative">
-                    <button
-                      type="button"
-                      className={cn(
-                        "flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-1 text-sm font-bold text-body transition-colors duration-150 hover:bg-cucumber hover:text-grass focus-visible:bg-cucumber",
-                        menu === "month" && "bg-cucumber text-grass",
-                      )}
-                      aria-haspopup="listbox"
-                      aria-expanded={menu === "month"}
-                      aria-controls={`${name}-month-list`}
-                      onClick={() => setMenu(menu === "month" ? null : "month")}
-                    >
-                      {MONTHS[month]}
-                      <svg
-                        className="size-3 text-grey-ink"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m6 9 6 6 6-6" />
-                      </svg>
-                    </button>
-                    {menu === "month" && (
-                      <div
-                        id={`${name}-month-list`}
-                        role="listbox"
-                        aria-label="Select month"
-                        className="absolute top-[calc(100%+0.25rem)] left-0 z-40 max-h-44 w-20 overflow-y-auto rounded-md border border-grey-mid bg-gallifrey p-1 shadow-[0_10px_28px_rgb(28_53_87_/_16%)]"
-                      >
-                        {MONTHS.map((monthName, index) => (
-                          <button
-                            key={monthName}
-                            type="button"
-                            role="option"
-                            aria-selected={index === month}
-                            className={cn(
-                              "flex h-8 w-full cursor-pointer items-center rounded px-2 text-left text-xs text-body transition-colors duration-150 hover:bg-cucumber",
-                              index === month &&
-                                "bg-grass font-semibold text-gallifrey hover:bg-grass-mid",
-                            )}
-                            onClick={() => {
-                              setViewDate(new Date(year, index, 1));
-                              setMenu(null);
-                            }}
-                          >
-                            {monthName}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <button
-                      type="button"
-                      className={cn(
-                        "flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-1 text-sm font-bold text-body transition-colors duration-150 hover:bg-cucumber hover:text-grass focus-visible:bg-cucumber",
-                        menu === "year" && "bg-cucumber text-grass",
-                      )}
-                      aria-haspopup="listbox"
-                      aria-expanded={menu === "year"}
-                      aria-controls={`${name}-year-list`}
-                      onClick={() => setMenu(menu === "year" ? null : "year")}
-                    >
-                      {year}
-                      <svg
-                        className="size-3 text-grey-ink"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m6 9 6 6 6-6" />
-                      </svg>
-                    </button>
-                    {menu === "year" && (
-                      <div
-                        id={`${name}-year-list`}
-                        role="listbox"
-                        aria-label="Select year"
-                        className="absolute top-[calc(100%+0.25rem)] left-0 z-40 max-h-44 w-20 overflow-y-auto rounded-md border border-grey-mid bg-gallifrey p-1 shadow-[0_10px_28px_rgb(28_53_87_/_16%)]"
-                      >
-                        {years.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            role="option"
-                            aria-selected={option === year}
-                            className={cn(
-                              "flex h-8 w-full cursor-pointer items-center rounded px-2 text-left text-xs text-body transition-colors duration-150 hover:bg-cucumber",
-                              option === year &&
-                                "bg-grass font-semibold text-gallifrey hover:bg-grass-mid",
-                            )}
-                            onClick={() => {
-                              setViewDate(new Date(option, month, 1));
-                              setMenu(null);
-                            }}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    className="cursor-pointer rounded-md px-1.5 py-1 text-[11px] font-semibold text-grey-ink transition-colors duration-150 hover:bg-cucumber hover:text-body focus-visible:bg-cucumber"
-                    aria-label="Go to the current month"
-                    onClick={showCurrentMonth}
-                  >
-                    Now
-                  </button>
-                  <button
-                    type="button"
-                    className="grid size-7 cursor-pointer place-items-center rounded-md text-grey-ink transition-colors duration-150 hover:bg-cucumber hover:text-body focus-visible:bg-cucumber"
-                    aria-label="Previous month"
-                    onClick={() => changeMonth(-1)}
-                  >
-                    <svg
-                      className="size-3.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m15 18-6-6 6-6" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    className="grid size-7 cursor-pointer place-items-center rounded-md text-grey-ink transition-colors duration-150 hover:bg-cucumber hover:text-body focus-visible:bg-cucumber"
-                    aria-label="Next month"
-                    onClick={() => changeMonth(1)}
-                  >
-                    <svg
-                      className="size-3.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-7 gap-1">
-                {WEEKDAYS.map((weekday) => (
-                  <span
-                    key={weekday}
-                    className="grid h-7 place-items-center text-[10px] font-semibold tracking-[0.08em] text-grey-ink"
-                  >
-                    {weekday}
-                  </span>
-                ))}
-                {days.map((day) => {
-                  const isSelected = day.value === value;
-                  const isToday = day.value === todayValue;
-                  const isUnavailable = day.value <= todayValue;
-                  return (
-                    <button
-                      key={day.value}
-                      type="button"
-                      className={cn(
-                        "grid size-8 place-items-center rounded-md text-xs transition-colors duration-150 outline-none",
-                        isUnavailable
-                          ? "cursor-not-allowed text-grey-ink/35"
-                          : day.outside
-                            ? "text-grey-ink/50 hover:bg-cucumber focus-visible:bg-cucumber"
-                            : isSelected
-                              ? "bg-grass font-semibold text-gallifrey hover:bg-grass-mid"
-                              : "hover:bg-cucumber focus-visible:bg-cucumber",
-                      )}
-                      aria-label={longDateFormatter.format(day.date)}
-                      aria-pressed={isSelected}
-                      aria-current={isToday ? "date" : undefined}
-                      disabled={isUnavailable}
-                      onClick={() => selectDate(day.date)}
-                    >
-                      {day.date.getDate()}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {value && (
-          <div className="flex items-center gap-3">
-            <span aria-live="polite" className="text-sm font-medium text-body">
-              {formatDisplayDate(value)}
-            </span>
-            {!disabled && (
-              <button
-                type="button"
-                className="cursor-pointer text-[11px] font-semibold text-grey-ink underline decoration-grey-mid underline-offset-2 transition-colors duration-180 hover:text-body hover:decoration-body"
-                onClick={() => onChange("")}
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      {error && (
-        <p id={`${name}-error`} className="mt-2 text-xs text-red-600" role="alert">
-          {error}
-        </p>
-      )}
-      <input type="hidden" name={name} value={value} disabled={disabled} />
     </section>
   );
 }

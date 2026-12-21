@@ -43,7 +43,6 @@ supabase/.temp
 
 # AI coding assistant configuration
 .adal/
-.agents/
 .aider/
 .aider-desk/
 .augment/

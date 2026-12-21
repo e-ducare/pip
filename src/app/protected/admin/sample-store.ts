@@ -1,16 +1,39 @@
 import "server-only";
 
-import type { AdminProgram, AdminUser, ManagerInput, Role, Result } from "./types";
+import type {
+  AdminProgram,
+  AdminUser,
+  ManagerInput,
+  Role,
+  Result,
+} from "./types";
 import { roles } from "./types";
 
 // In-memory stand-in for the database until #20 and #21 replace it. It lives in
 // one server process, so changes last until the dev server restarts.
 
-type SampleProgram = { id: string; name: string; managerIds: string[]; hasProjects: boolean };
+type SampleProgram = {
+  id: string;
+  name: string;
+  managerIds: string[];
+  hasProjects: boolean;
+};
 
 const users: AdminUser[] = [
-  { id: "u1", name: "Mario", email: "mario@e-ducare.org", status: "active", roles: ["admin"] },
-  { id: "u2", name: "Luca", email: "luca@e-ducare.org", status: "invite_pending", roles: [] },
+  {
+    id: "u1",
+    name: "Gian",
+    email: "gianpa@gmail.com",
+    status: "active",
+    roles: ["admin"],
+  },
+  {
+    id: "u2",
+    name: "Pier",
+    email: "p.coscia@e-ducare.org",
+    status: "active",
+    roles: ["admin"],
+  },
   {
     id: "u3",
     name: "Board Member",
@@ -18,13 +41,35 @@ const users: AdminUser[] = [
     status: "active",
     roles: ["board"],
   },
-  { id: "u4", name: "Former Staff", email: "former@e-ducare.org", status: "removed", roles: [] },
-  { id: "u5", name: "Rehema Kaarem", email: "rehema@example.org", status: "active", roles: [] },
+  {
+    id: "u4",
+    name: "Former Staff",
+    email: "former@e-ducare.org",
+    status: "removed",
+    roles: [],
+  },
+  {
+    id: "u5",
+    name: "Rehema Kaarem",
+    email: "rehema@example.org",
+    status: "active",
+    roles: [],
+  },
 ];
 
 const programs: SampleProgram[] = [
-  { id: "p1", name: "Tanzania: Canaan Children Home", managerIds: ["u1"], hasProjects: true },
-  { id: "p2", name: "Tanzania: Children Home", managerIds: ["u2", "u5"], hasProjects: false },
+  {
+    id: "p1",
+    name: "Tanzania: Canaan Children Home",
+    managerIds: ["u1"],
+    hasProjects: true,
+  },
+  {
+    id: "p2",
+    name: "Tanzania: Children Home",
+    managerIds: ["u2", "u5"],
+    hasProjects: false,
+  },
 ];
 
 const fail = (error: string): Result => ({ ok: false, error });
@@ -44,12 +89,17 @@ export function listPrograms(): AdminProgram[] {
   }));
 }
 
-export function inviteUser(input: { name: string; email: string; roles: Role[] }): Result {
+export function inviteUser(input: {
+  name: string;
+  email: string;
+  roles: Role[];
+}): Result {
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
   if (!name) return fail("Enter a name.");
   if (!email.includes("@")) return fail("Enter a valid email address.");
-  if (!input.roles.every((role) => roles.includes(role))) return fail("Unknown role.");
+  if (!input.roles.every((role) => roles.includes(role)))
+    return fail("Unknown role.");
   if (users.some((user) => user.email === email)) {
     return fail("A user with this email already exists. Edit them instead.");
   }
@@ -70,7 +120,8 @@ function findUser(userId: string) {
 export function setRoles(userId: string, newRoles: Role[]): Result {
   const user = findUser(userId);
   if (!user) return fail("User not found.");
-  if (!newRoles.every((role) => roles.includes(role))) return fail("Unknown role.");
+  if (!newRoles.every((role) => roles.includes(role)))
+    return fail("Unknown role.");
   user.roles = newRoles;
   return { ok: true };
 }
@@ -78,7 +129,8 @@ export function setRoles(userId: string, newRoles: Role[]): Result {
 export function resendInvite(userId: string): Result {
   const user = findUser(userId);
   if (!user) return fail("User not found.");
-  if (user.status !== "invite_pending") return fail("This user has already set a password.");
+  if (user.status !== "invite_pending")
+    return fail("This user has already set a password.");
   return { ok: true };
 }
 
@@ -89,10 +141,16 @@ export function setRemoved(userId: string, removed: boolean): Result {
   return { ok: true };
 }
 
-export function saveProgram(input: { id?: string; name: string; manager: ManagerInput }): Result {
+export function saveProgram(input: {
+  id?: string;
+  name: string;
+  manager: ManagerInput;
+}): Result {
   const name = input.name.trim();
   if (!name) return fail("Enter a program name.");
-  if (programs.some((program) => program.id !== input.id && program.name === name)) {
+  if (
+    programs.some((program) => program.id !== input.id && program.name === name)
+  ) {
     return fail("A program with this name already exists.");
   }
 
@@ -107,7 +165,11 @@ export function saveProgram(input: { id?: string; name: string; manager: Manager
     if (existing) {
       managerId = existing.id;
     } else {
-      const invited = inviteUser({ name: input.manager.name, email, roles: [] });
+      const invited = inviteUser({
+        name: input.manager.name,
+        email,
+        roles: [],
+      });
       if (!invited.ok) return invited;
       managerId = users[users.length - 1].id;
     }
@@ -119,7 +181,12 @@ export function saveProgram(input: { id?: string; name: string; manager: Manager
     program.name = name;
     program.managerIds = [managerId];
   } else {
-    programs.push({ id: crypto.randomUUID(), name, managerIds: [managerId], hasProjects: false });
+    programs.push({
+      id: crypto.randomUUID(),
+      name,
+      managerIds: [managerId],
+      hasProjects: false,
+    });
   }
   return { ok: true };
 }

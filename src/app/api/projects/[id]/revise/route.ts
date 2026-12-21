@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import {
   isUuid,
+  validateRevisionDraft,
   validateRevisionPayload,
   type InfrastructureScalarFieldKey,
   type ReviewFieldKey,
@@ -21,10 +22,7 @@ const INFRASTRUCTURE_COLUMN_MAP: Record<InfrastructureScalarFieldKey, string> = 
   additionalInfo: "additional_info",
 };
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
     return Response.json({ ok: false, error: "Sign in to submit revisions." }, { status: 401 });
@@ -83,7 +81,7 @@ export async function PATCH(
     const requestedItemsResult = await client.query<{ field_key: ReviewFieldKey }>(
       `select pri.field_key
        from public.project_reviews pr
-       join public.project_review_items pri on pri.review_id = pr.id
+       join public.infrastructure_review_items pri on pri.review_id = pr.id
        where pr.project_id = $1
          and pr.round_number = (
            select max(round_number)
@@ -105,7 +103,15 @@ export async function PATCH(
       );
     }
 
-    const validated = validateRevisionPayload(rawBody, allowedKeys);
+    const isSaveAndExit =
+      typeof rawBody === "object" &&
+      rawBody !== null &&
+      !Array.isArray(rawBody) &&
+      (rawBody as Record<string, unknown>).action === "save_and_exit";
+
+    const validated = isSaveAndExit
+      ? validateRevisionDraft(rawBody, allowedKeys)
+      : validateRevisionPayload(rawBody, allowedKeys);
     if (!validated.ok) {
       await client.query("ROLLBACK");
       return Response.json({ ok: false, error: validated.error }, { status: 400 });
@@ -136,11 +142,12 @@ export async function PATCH(
         const person = beneficiaries[index];
         await client.query(
           `insert into public.beneficiaries
-            (project_id, name, additional_info, family_members, age, sort_order)
-           values ($1, $2, $3, $4, $5, $6)`,
+            (project_id, firstname, surname, additional_info, family_members, age, sort_order)
+           values ($1, $2, $3, $4, $5, $6, $7)`,
           [
             projectId,
-            person.name,
+            person.firstname,
+            person.surname,
             person.additionalInfo,
             person.familyMembers,
             person.age,
@@ -161,6 +168,22 @@ export async function PATCH(
           [projectId, cost.description, cost.amount, cost.category, index],
         );
       }
+    }
+
+    if (isSaveAndExit) {
+      await client.query(
+        `update public.projects
+         set updated_at = now()
+         where id = $1`,
+        [projectId],
+      );
+      await client.query("COMMIT");
+      return Response.json({
+        ok: true,
+        projectId,
+        currentRound: project.current_round,
+        status: project.status,
+      });
     }
 
     const updatedProjectResult = await client.query<{

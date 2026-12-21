@@ -2,14 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, LoaderCircle, Plus, RotateCw, Trash2, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  LoaderCircle,
+  Plus,
+  RotateCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { roles, type AdminUser, type Role } from "../types";
 import { resendInvite, setRoles } from "./actions";
 
 type UserStatus = "Invite Pending" | "Active" | "Removed";
 type UserTab = Exclude<UserStatus, "Removed">;
 const userTabs: UserTab[] = ["Active", "Invite Pending"];
-const userTabId = (tab: UserTab) => `users-tab-${tab === "Active" ? "active" : "pending"}`;
+const userTabId = (tab: UserTab) =>
+  `users-tab-${tab === "Active" ? "active" : "pending"}`;
 const userStatusLabels: Record<AdminUser["status"], UserStatus> = {
   active: "Active",
   invite_pending: "Invite Pending",
@@ -22,14 +31,13 @@ type User = {
   roles: Role[];
   status: UserStatus;
 };
-type OpenMenu = "email" | "roles" | null;
+type OpenMenu = "roles" | null;
 
 const maxUserNameLength = 100;
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const isAllowedEduCareEmail = (email: string) =>
   /^[A-Za-z0-9._%+-]+@e-ducare\.org$/.test(email.trim());
 const normalizeUserName = (name: string) => name.trim().toLowerCase();
-const availableEmails = ["alex@e-ducare.org", "maya@e-ducare.org", "sam@e-ducare.org"];
 const availableRoles = roles;
 const roleDescriptions: Record<Role, string> = {
   admin: "Manage project settings and users",
@@ -59,41 +67,46 @@ export default function AdminUsersClient({
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [userName, setUserName] = useState("");
-  const [emailMode, setEmailMode] = useState<"existing" | "new">("existing");
   const [newEmail, setNewEmail] = useState("");
-  const [selectedEmail, setSelectedEmail] = useState(availableEmails[0]);
   const [selectedRoles, setSelectedRoles] = useState<Role[]>([]);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [selectedTab, setSelectedTab] = useState<UserTab>("Active");
-  const [draftRolesByUserId, setDraftRolesByUserId] = useState<Record<string, Role[]>>({});
-  const [openUserRoleMenuId, setOpenUserRoleMenuId] = useState<string | null>(null);
+  const [draftRolesByUserId, setDraftRolesByUserId] = useState<
+    Record<string, Role[]>
+  >({});
+  const [openUserRoleMenuId, setOpenUserRoleMenuId] = useState<string | null>(
+    null,
+  );
   const [isSavingRoleChanges, setIsSavingRoleChanges] = useState(false);
   const [roleSaveError, setRoleSaveError] = useState<string | null>(null);
-  const [inviteStatuses, setInviteStatuses] = useState<Record<string, "sending" | "sent">>({});
+  const [inviteStatuses, setInviteStatuses] = useState<
+    Record<string, "sending" | "sent">
+  >({});
   const [inviteErrors, setInviteErrors] = useState<Record<string, string>>({});
-  const emailMenuRef = useRef<HTMLDivElement>(null);
   const rolesMenuRef = useRef<HTMLDivElement>(null);
   const userRolesMenuRef = useRef<HTMLDivElement>(null);
   const filteredUsers = users.filter((user) => user.status === selectedTab);
   const changedUsers = users.filter((user) => {
     const draftRoles = draftRolesByUserId[user.id];
     return (
-      user.status === "Active" && draftRoles !== undefined && !sameRoles(user.roles, draftRoles)
+      user.status === "Active" &&
+      draftRoles !== undefined &&
+      !sameRoles(user.roles, draftRoles)
     );
   });
-  const unusedEmails = availableEmails.filter(
-    (email) => !users.some((user) => user.email === email),
-  );
-  const currentEmail = emailMode === "existing" ? selectedEmail : newEmail;
   const emailAlreadyExists = Boolean(
-    currentEmail &&
-    users.some((user) => normalizeEmail(user.email) === normalizeEmail(currentEmail)),
+    newEmail &&
+    users.some(
+      (user) => normalizeEmail(user.email) === normalizeEmail(newEmail),
+    ),
   );
   const newEmailIsInvalid =
-    emailMode === "new" && newEmail.includes("@") && !isAllowedEduCareEmail(newEmail);
+    newEmail.includes("@") && !isAllowedEduCareEmail(newEmail);
   const userNameAlreadyExists = Boolean(
     userName.trim() &&
-    users.some((user) => normalizeUserName(user.name) === normalizeUserName(userName)),
+    users.some(
+      (user) => normalizeUserName(user.name) === normalizeUserName(userName),
+    ),
   );
   const removableSelectedUserIds = selectedUserIds.filter((userId) =>
     users.some((user) => user.id === userId && !user.roles.includes("admin")),
@@ -106,8 +119,7 @@ export default function AdminUsersClient({
       const target = event.target;
       if (!(target instanceof Node)) return;
 
-      const activeMenuRef = openMenu === "email" ? emailMenuRef : rolesMenuRef;
-      if (!activeMenuRef.current?.contains(target)) setOpenMenu(null);
+      if (!rolesMenuRef.current?.contains(target)) setOpenMenu(null);
     }
 
     function handleEscape(event: KeyboardEvent) {
@@ -129,7 +141,10 @@ export default function AdminUsersClient({
 
     function handleOutsideClick(event: PointerEvent) {
       const target = event.target;
-      if (target instanceof Node && !userRolesMenuRef.current?.contains(target)) {
+      if (
+        target instanceof Node &&
+        !userRolesMenuRef.current?.contains(target)
+      ) {
         setOpenUserRoleMenuId(null);
       }
     }
@@ -180,7 +195,9 @@ export default function AdminUsersClient({
       } catch (error) {
         errors.push(
           `${user.name}: ${
-            error instanceof Error ? error.message : "Unable to save role changes."
+            error instanceof Error
+              ? error.message
+              : "Unable to save role changes."
           }`,
         );
       }
@@ -189,7 +206,9 @@ export default function AdminUsersClient({
     if (savedChanges.length > 0) {
       setUsers((currentUsers) =>
         currentUsers.map((user) => {
-          const saved = savedChanges.find((change) => change.userId === user.id);
+          const saved = savedChanges.find(
+            (change) => change.userId === user.id,
+          );
           return saved ? { ...user, roles: saved.roles } : user;
         }),
       );
@@ -205,7 +224,10 @@ export default function AdminUsersClient({
   }
 
   async function handleResendInvite(userId: string) {
-    setInviteStatuses((currentStatuses) => ({ ...currentStatuses, [userId]: "sending" }));
+    setInviteStatuses((currentStatuses) => ({
+      ...currentStatuses,
+      [userId]: "sending",
+    }));
     setInviteErrors((currentErrors) => {
       const { [userId]: _discarded, ...remainingErrors } = currentErrors;
       return remainingErrors;
@@ -217,7 +239,10 @@ export default function AdminUsersClient({
         new Promise<void>((resolve) => window.setTimeout(resolve, 600)),
       ]);
       if (result.ok) {
-        setInviteStatuses((currentStatuses) => ({ ...currentStatuses, [userId]: "sent" }));
+        setInviteStatuses((currentStatuses) => ({
+          ...currentStatuses,
+          [userId]: "sent",
+        }));
         return;
       }
 
@@ -225,7 +250,10 @@ export default function AdminUsersClient({
         const { [userId]: _discarded, ...remainingStatuses } = currentStatuses;
         return remainingStatuses;
       });
-      setInviteErrors((currentErrors) => ({ ...currentErrors, [userId]: result.error }));
+      setInviteErrors((currentErrors) => ({
+        ...currentErrors,
+        [userId]: result.error,
+      }));
     } catch (error) {
       setInviteStatuses((currentStatuses) => {
         const { [userId]: _discarded, ...remainingStatuses } = currentStatuses;
@@ -233,13 +261,16 @@ export default function AdminUsersClient({
       });
       setInviteErrors((currentErrors) => ({
         ...currentErrors,
-        [userId]: error instanceof Error ? error.message : "Unable to resend invite.",
+        [userId]:
+          error instanceof Error ? error.message : "Unable to resend invite.",
       }));
     }
   }
 
   function toggleUserSelection(userId: string) {
-    if (users.some((user) => user.id === userId && user.roles.includes("admin"))) {
+    if (
+      users.some((user) => user.id === userId && user.roles.includes("admin"))
+    ) {
       return;
     }
 
@@ -253,7 +284,9 @@ export default function AdminUsersClient({
   function deleteSelectedUsers() {
     setUsers((currentUsers) =>
       currentUsers.filter(
-        (user) => user.roles.includes("admin") || !removableSelectedUserIds.includes(user.id),
+        (user) =>
+          user.roles.includes("admin") ||
+          !removableSelectedUserIds.includes(user.id),
       ),
     );
     setSelectedUserIds([]);
@@ -262,9 +295,7 @@ export default function AdminUsersClient({
 
   function openAddUserDialog() {
     setUserName("");
-    setEmailMode("existing");
     setNewEmail("");
-    setSelectedEmail(unusedEmails[0] ?? "");
     setSelectedRoles([]);
     setOpenMenu(null);
     setIsAddUserOpen(true);
@@ -277,14 +308,20 @@ export default function AdminUsersClient({
 
   function saveUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const email = emailMode === "existing" ? selectedEmail : newEmail.trim();
+    const email = newEmail.trim();
     if (!email) return;
-    if (emailMode === "new" && !isAllowedEduCareEmail(email)) return;
+    if (!isAllowedEduCareEmail(email)) return;
     if (!userName.trim()) return;
-    if (users.some((user) => normalizeUserName(user.name) === normalizeUserName(userName))) {
+    if (
+      users.some(
+        (user) => normalizeUserName(user.name) === normalizeUserName(userName),
+      )
+    ) {
       return;
     }
-    if (users.some((user) => normalizeEmail(user.email) === normalizeEmail(email))) {
+    if (
+      users.some((user) => normalizeEmail(user.email) === normalizeEmail(email))
+    ) {
       return;
     }
 
@@ -315,10 +352,13 @@ export default function AdminUsersClient({
     <>
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
         <div className="mb-9 text-center sm:mb-12">
-          <Link href={adminPath} className="mb-3 inline-block text-sm text-grass hover:underline">
-            Admin
-          </Link>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Users</h1>
+          <Link
+            href={adminPath}
+            className="mb-3 inline-block text-sm text-grass hover:underline"
+          ></Link>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            Users
+          </h1>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-grey-mid bg-gallifrey shadow-sm">
@@ -346,7 +386,8 @@ export default function AdminUsersClient({
                     if (event.key === "ArrowRight") {
                       nextIndex = (currentIndex + 1) % userTabs.length;
                     } else if (event.key === "ArrowLeft") {
-                      nextIndex = (currentIndex - 1 + userTabs.length) % userTabs.length;
+                      nextIndex =
+                        (currentIndex - 1 + userTabs.length) % userTabs.length;
                     } else if (event.key === "Home") {
                       nextIndex = 0;
                     } else if (event.key === "End") {
@@ -370,7 +411,9 @@ export default function AdminUsersClient({
                   {tab === "Active" ? "Active Users" : "Pending Invites"}
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      isSelected ? "bg-cucumber text-grass" : "bg-grey-light text-grey-ink"
+                      isSelected
+                        ? "bg-cucumber text-grass"
+                        : "bg-grey-light text-grey-ink"
                     }`}
                   >
                     {count}
@@ -428,12 +471,18 @@ export default function AdminUsersClient({
                             </span>
                           ))}
                           {user.roles.length === 0 && (
-                            <span className="text-sm text-slate-400">No roles</span>
+                            <span className="text-sm text-slate-400">
+                              No roles
+                            </span>
                           )}
                         </div>
                       ) : (
                         <div
-                          ref={openUserRoleMenuId === user.id ? userRolesMenuRef : undefined}
+                          ref={
+                            openUserRoleMenuId === user.id
+                              ? userRolesMenuRef
+                              : undefined
+                          }
                           className="relative"
                         >
                           <button
@@ -443,24 +492,34 @@ export default function AdminUsersClient({
                             aria-expanded={openUserRoleMenuId === user.id}
                             disabled={isSavingRoleChanges}
                             onClick={() =>
-                              setOpenUserRoleMenuId(openUserRoleMenuId === user.id ? null : user.id)
+                              setOpenUserRoleMenuId(
+                                openUserRoleMenuId === user.id ? null : user.id,
+                              )
                             }
                             className="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
                           >
                             <span className="flex flex-col items-start gap-1.5">
-                              {(draftRolesByUserId[user.id] ?? user.roles).map((role) => (
-                                <span
-                                  key={role}
-                                  className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-700"
-                                >
-                                  {role}
+                              {(draftRolesByUserId[user.id] ?? user.roles).map(
+                                (role) => (
+                                  <span
+                                    key={role}
+                                    className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-700"
+                                  >
+                                    {role}
+                                  </span>
+                                ),
+                              )}
+                              {(draftRolesByUserId[user.id] ?? user.roles)
+                                .length === 0 && (
+                                <span className="text-sm text-slate-400">
+                                  No roles
                                 </span>
-                              ))}
-                              {(draftRolesByUserId[user.id] ?? user.roles).length === 0 && (
-                                <span className="text-sm text-slate-400">No roles</span>
                               )}
                             </span>
-                            <ChevronDown aria-hidden="true" className="size-4 text-slate-500" />
+                            <ChevronDown
+                              aria-hidden="true"
+                              className="size-4 text-slate-500"
+                            />
                           </button>
                           {openUserRoleMenuId === user.id && (
                             <div
@@ -469,7 +528,8 @@ export default function AdminUsersClient({
                               role="group"
                             >
                               {availableRoles.map((role) => {
-                                const draftRoles = draftRolesByUserId[user.id] ?? user.roles;
+                                const draftRoles =
+                                  draftRolesByUserId[user.id] ?? user.roles;
                                 const isSelected = draftRoles.includes(role);
                                 return (
                                   <button
@@ -482,7 +542,9 @@ export default function AdminUsersClient({
                                       updateDraftRoles(
                                         user.id,
                                         isSelected
-                                          ? draftRoles.filter((item) => item !== role)
+                                          ? draftRoles.filter(
+                                              (item) => item !== role,
+                                            )
                                           : [...draftRoles, role],
                                       )
                                     }
@@ -490,7 +552,10 @@ export default function AdminUsersClient({
                                   >
                                     <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-slate-300">
                                       {isSelected && (
-                                        <Check aria-hidden="true" className="size-3.5 text-grass" />
+                                        <Check
+                                          aria-hidden="true"
+                                          className="size-3.5 text-grass"
+                                        />
                                       )}
                                     </span>
                                     <span>
@@ -520,7 +585,10 @@ export default function AdminUsersClient({
                             className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-grass transition-colors hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid disabled:cursor-wait disabled:opacity-70"
                           >
                             {inviteStatuses[user.id] === "sending" ? (
-                              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                              <LoaderCircle
+                                aria-hidden="true"
+                                className="size-4 animate-spin"
+                              />
                             ) : inviteStatuses[user.id] === "sent" ? (
                               <Check aria-hidden="true" className="size-4" />
                             ) : (
@@ -574,7 +642,11 @@ export default function AdminUsersClient({
                           }`}
                         >
                           {removableSelectedUserIds.includes(user.id) && (
-                            <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
+                            <Check
+                              aria-hidden="true"
+                              className="size-3.5"
+                              strokeWidth={3}
+                            />
                           )}
                         </span>
                       </label>
@@ -587,7 +659,9 @@ export default function AdminUsersClient({
                       colSpan={selectedTab === "Invite Pending" ? 5 : 4}
                       className="px-5 py-10 text-center text-sm text-grey-ink sm:px-6"
                     >
-                      {selectedTab === "Active" ? "No active users." : "No pending invites."}
+                      {selectedTab === "Active"
+                        ? "No active users."
+                        : "No pending invites."}
                     </td>
                   </tr>
                 )}
@@ -597,27 +671,31 @@ export default function AdminUsersClient({
         </div>
 
         <div className="mt-7 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={changedUsers.length > 0 ? saveRoleChanges : openAddUserDialog}
-            disabled={isSavingRoleChanges}
-            className="inline-flex min-h-12 items-center gap-3 rounded-xl border border-grey-mid bg-gallifrey px-5 py-3 font-semibold text-body shadow-sm transition hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
-          >
-            {changedUsers.length > 0 ? (
-              <>
-                <Check aria-hidden="true" className="size-5 text-grass" />
-                {isSavingRoleChanges ? "Saving Changes..." : "Save Changes"}
-              </>
-            ) : (
-              <>
-                <span className="grid size-5 place-items-center rounded-md bg-grass text-gallifrey">
-                  <Plus aria-hidden="true" className="size-4" />
-                </span>
-                Add User
-              </>
-            )}
-          </button>
-          <div className="flex items-center gap-2">
+          {(selectedTab === "Active" || changedUsers.length > 0) && (
+            <button
+              type="button"
+              onClick={
+                changedUsers.length > 0 ? saveRoleChanges : openAddUserDialog
+              }
+              disabled={isSavingRoleChanges}
+              className="inline-flex min-h-12 items-center gap-3 rounded-xl border border-grey-mid bg-gallifrey px-5 py-3 font-semibold text-body shadow-sm transition hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
+            >
+              {changedUsers.length > 0 ? (
+                <>
+                  <Check aria-hidden="true" className="size-5 text-grass" />
+                  {isSavingRoleChanges ? "Saving Changes..." : "Save Changes"}
+                </>
+              ) : (
+                <>
+                  <span className="grid size-5 place-items-center rounded-md bg-grass text-gallifrey">
+                    <Plus aria-hidden="true" className="size-4" />
+                  </span>
+                  Add User
+                </>
+              )}
+            </button>
+          )}
+          <div className="ml-auto flex items-center gap-2">
             {removableSelectedUserIds.length > 0 && (
               <button
                 type="button"
@@ -681,7 +759,10 @@ export default function AdminUsersClient({
 
             <form onSubmit={saveUser} className="space-y-6">
               <div>
-                <label htmlFor="user-name" className="mb-2 block text-base font-medium">
+                <label
+                  htmlFor="user-name"
+                  className="mb-2 block text-base font-medium"
+                >
                   User Name
                 </label>
                 <div className="relative">
@@ -709,106 +790,29 @@ export default function AdminUsersClient({
                 )}
               </div>
 
-              <div ref={emailMenuRef} className="relative">
-                <label htmlFor="user-email" className="mb-2 block text-base font-medium">
+              <div>
+                <label
+                  htmlFor="user-email"
+                  className="mb-2 block text-base font-medium"
+                >
                   User email
                 </label>
-                <div
-                  className="mb-3 grid w-[38%] grid-cols-[1.35fr_1fr] overflow-hidden rounded-full border border-grey-mid bg-gallifrey"
-                  role="group"
-                  aria-label="Choose whether to use an existing or new email"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={emailMode === "existing"}
-                    onClick={() => {
-                      setEmailMode("existing");
-                      setOpenMenu(null);
-                    }}
-                    className={`min-h-8 min-w-0 whitespace-nowrap px-1.5 text-xs font-medium transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-grass-mid ${
-                      emailMode === "existing"
-                        ? "bg-grass text-gallifrey"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    Existing Email
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={emailMode === "new"}
-                    onClick={() => {
-                      setEmailMode("new");
-                      setOpenMenu(null);
-                    }}
-                    className={`min-h-8 min-w-0 whitespace-nowrap border-l border-grey-mid px-1.5 text-xs font-medium transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-grass-mid ${
-                      emailMode === "new"
-                        ? "bg-grass text-gallifrey"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    New Email
-                  </button>
-                </div>
-                {emailMode === "new" ? (
-                  <input
-                    id="user-email"
-                    type="email"
-                    required
-                    maxLength={254}
-                    pattern="[A-Za-z0-9._%+\-]+@e-ducare\.org"
-                    title="Enter a valid @e-ducare.org email address."
-                    value={newEmail}
-                    onChange={(event) => setNewEmail(event.target.value)}
-                    aria-invalid={newEmailIsInvalid}
-                    aria-describedby={newEmailIsInvalid ? "user-email-domain-error" : undefined}
-                    placeholder="name@e-ducare.org"
-                    className="min-h-13 w-full rounded-xl border border-grey-mid bg-gallifrey px-3.5 text-sm text-body shadow-sm placeholder:text-grey-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
-                  />
-                ) : (
-                  <>
-                    <button
-                      id="user-email"
-                      type="button"
-                      aria-haspopup="listbox"
-                      aria-expanded={openMenu === "email"}
-                      onClick={() => setOpenMenu(openMenu === "email" ? null : "email")}
-                      className="flex min-h-13 w-full items-center justify-between rounded-xl border border-grey-mid bg-gallifrey px-3.5 text-left text-sm text-body shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
-                    >
-                      <span className={selectedEmail ? "" : "text-grey-ink"}>
-                        {selectedEmail || "Select a user email"}
-                      </span>
-                      <ChevronDown aria-hidden="true" className="size-5 text-grey-ink" />
-                    </button>
-                    {openMenu === "email" && (
-                      <ul
-                        aria-labelledby="user-email"
-                        className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-grey-mid bg-gallifrey p-1 shadow-lg"
-                        role="listbox"
-                      >
-                        {unusedEmails.length > 0 ? (
-                          unusedEmails.map((email) => (
-                            <li key={email} role="option" aria-selected={selectedEmail === email}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedEmail(email);
-                                  setOpenMenu(null);
-                                }}
-                                className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-grey-light"
-                              >
-                                {email}
-                              </button>
-                            </li>
-                          ))
-                        ) : (
-                          <li className="px-3 py-2 text-sm text-grey-ink">
-                            No more sample emails available
-                          </li>
-                        )}
-                      </ul>
-                    )}
-                  </>
-                )}
+                <input
+                  id="user-email"
+                  type="email"
+                  required
+                  maxLength={254}
+                  pattern="[A-Za-z0-9._%+\-]+@e-ducare\.org"
+                  title="Enter a valid @e-ducare.org email address."
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  aria-invalid={newEmailIsInvalid}
+                  aria-describedby={
+                    newEmailIsInvalid ? "user-email-domain-error" : undefined
+                  }
+                  placeholder="name@e-ducare.org"
+                  className="min-h-13 w-full rounded-xl border border-grey-mid bg-gallifrey px-3.5 text-sm text-body shadow-sm placeholder:text-grey-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
+                />
                 {newEmailIsInvalid && (
                   <p
                     id="user-email-domain-error"
@@ -826,7 +830,10 @@ export default function AdminUsersClient({
               </div>
 
               <div ref={rolesMenuRef} className="relative">
-                <label id="user-roles-label" className="mb-2 block text-base font-medium">
+                <label
+                  id="user-roles-label"
+                  className="mb-2 block text-base font-medium"
+                >
                   Roles
                 </label>
                 <div
@@ -834,7 +841,9 @@ export default function AdminUsersClient({
                   aria-haspopup="listbox"
                   aria-expanded={openMenu === "roles"}
                   className="flex min-h-13 w-full cursor-pointer items-center gap-2 rounded-xl border border-grey-mid bg-gallifrey px-3 py-2 text-body shadow-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-grass-mid"
-                  onClick={() => setOpenMenu(openMenu === "roles" ? null : "roles")}
+                  onClick={() =>
+                    setOpenMenu(openMenu === "roles" ? null : "roles")
+                  }
                   onKeyDown={(event) => {
                     if (
                       event.target === event.currentTarget &&
@@ -868,7 +877,9 @@ export default function AdminUsersClient({
                       </span>
                     ))}
                     {selectedRoles.length === 0 && (
-                      <span className="text-sm text-slate-400">Select roles</span>
+                      <span className="text-sm text-slate-400">
+                        Select roles
+                      </span>
                     )}
                   </div>
                   <button
@@ -882,7 +893,9 @@ export default function AdminUsersClient({
                     <ChevronDown aria-hidden="true" className="size-5" />
                   </button>
                 </div>
-                <p className="mt-2 text-sm text-slate-500">Select one or more roles.</p>
+                <p className="mt-2 text-sm text-slate-500">
+                  Select one or more roles.
+                </p>
                 {openMenu === "roles" && (
                   <ul
                     aria-labelledby="user-roles-label"
@@ -901,11 +914,16 @@ export default function AdminUsersClient({
                           >
                             <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-slate-300">
                               {isSelected && (
-                                <Check aria-hidden="true" className="size-3.5 text-grass" />
+                                <Check
+                                  aria-hidden="true"
+                                  className="size-3.5 text-grass"
+                                />
                               )}
                             </span>
                             <span>
-                              <span className="block text-sm font-medium">{role}</span>
+                              <span className="block text-sm font-medium">
+                                {role}
+                              </span>
                               <span className="block text-xs leading-5 text-slate-500">
                                 {roleDescriptions[role]}
                               </span>
@@ -921,11 +939,11 @@ export default function AdminUsersClient({
               <button
                 type="submit"
                 disabled={
-                  !(emailMode === "existing" ? selectedEmail : newEmail.trim()) ||
+                  !newEmail.trim() ||
                   !userName.trim() ||
                   userNameAlreadyExists ||
                   emailAlreadyExists ||
-                  (emailMode === "new" && !isAllowedEduCareEmail(newEmail))
+                  !isAllowedEduCareEmail(newEmail)
                 }
                 className="min-h-11 w-full rounded-lg bg-grass px-5 py-3 text-sm font-semibold text-gallifrey transition hover:bg-grass-dark disabled:cursor-not-allowed disabled:opacity-45 sm:w-1/2"
               >
@@ -955,8 +973,12 @@ export default function AdminUsersClient({
             <h2 id="delete-users-title" className="text-xl font-semibold">
               Delete users?
             </h2>
-            <p id="delete-users-description" className="mt-3 text-sm leading-6 text-slate-600">
-              Do you wish to proceed and delete {removableSelectedUserIds.length} users?
+            <p
+              id="delete-users-description"
+              className="mt-3 text-sm leading-6 text-slate-600"
+            >
+              Do you wish to proceed and delete{" "}
+              {removableSelectedUserIds.length} users?
             </p>
             <div className="mt-7 flex justify-end gap-3">
               <button

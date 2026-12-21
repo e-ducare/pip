@@ -3,7 +3,9 @@ import {
   REVIEW_FIELD_KEYS,
   isValidIsoDate,
   validateInfrastructureSubmission,
+  validateReviewDraft,
   validateReviewSubmission,
+  validateRevisionDraft,
   validateRevisionPayload,
   type ReviewFieldKey,
 } from "@/lib/project-validation";
@@ -25,9 +27,9 @@ function validSubmissionPayload() {
     fundsNeededBy: "2027-02-15",
     additionalInfo: "Indoor utility room is ready.",
     people: [
-      { name: "Student Group A", info: "Grade 5", familyMembers: "5", age: "10" },
+      { firstname: "Asha", surname: "Devi", info: "Grade 5", familyMembers: "5", age: "10" },
       // Blank starter row should be skipped cleanly
-      { name: "", info: "", familyMembers: "", age: "" },
+      { firstname: "", surname: "", info: "", familyMembers: "", age: "" },
     ],
     costs: [
       { description: "Filtration unit", amount: "48500", category: "NRC" },
@@ -55,24 +57,44 @@ describe("validateInfrastructureSubmission", () => {
 
     expect(result.data.programId).toBe(VALID_PROGRAM_ID);
     expect(result.data.title).toBe("Clean Water System");
+    expect(result.data.currency).toBe("USD");
     expect(result.data.beneficiaries).toEqual([
-      { name: "Student Group A", additionalInfo: "Grade 5", familyMembers: 5, age: 10 },
+      { firstname: "Asha", surname: "Devi", additionalInfo: "Grade 5", familyMembers: 5, age: 10 },
     ]);
     expect(result.data.costs).toEqual([
       { description: "Filtration unit", amount: "48500.00", category: "NRC" },
     ]);
   });
 
+  it("accepts VND, TZS, USD, and EUR and rejects unsupported currencies", () => {
+    for (const currency of ["VND", "TZS", "USD", "EUR"] as const) {
+      const result = validateInfrastructureSubmission({
+        ...validSubmissionPayload(),
+        currency,
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.currency).toBe(currency);
+    }
+
+    expect(
+      validateInfrastructureSubmission({ ...validSubmissionPayload(), currency: "GBP" }).ok,
+    ).toBe(false);
+    expect(validateInfrastructureSubmission({ ...validSubmissionPayload(), currency: "" }).ok).toBe(
+      false,
+    );
+  });
+
   it("rejects missing programId, title, location, or invalid date", () => {
     expect(
       validateInfrastructureSubmission({ ...validSubmissionPayload(), programId: "not-a-uuid" }).ok,
     ).toBe(false);
-    expect(
-      validateInfrastructureSubmission({ ...validSubmissionPayload(), title: "   " }).ok,
-    ).toBe(false);
-    expect(
-      validateInfrastructureSubmission({ ...validSubmissionPayload(), location: "" }).ok,
-    ).toBe(false);
+    expect(validateInfrastructureSubmission({ ...validSubmissionPayload(), title: "   " }).ok).toBe(
+      false,
+    );
+    expect(validateInfrastructureSubmission({ ...validSubmissionPayload(), location: "" }).ok).toBe(
+      false,
+    );
     expect(
       validateInfrastructureSubmission({ ...validSubmissionPayload(), fundsNeededBy: "2027-02-31" })
         .ok,
@@ -83,14 +105,21 @@ describe("validateInfrastructureSubmission", () => {
     expect(
       validateInfrastructureSubmission({
         ...validSubmissionPayload(),
-        people: [{ name: "Student A", info: "", familyMembers: "0", age: "10" }],
+        people: [{ firstname: "Student", surname: "A", info: "", familyMembers: "0", age: "10" }],
       }).ok,
     ).toBe(false);
 
     expect(
       validateInfrastructureSubmission({
         ...validSubmissionPayload(),
-        people: [{ name: "Student A", info: "", familyMembers: "3", age: "118" }],
+        people: [{ firstname: "Student", surname: "", info: "", familyMembers: "3", age: "10" }],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateInfrastructureSubmission({
+        ...validSubmissionPayload(),
+        people: [{ firstname: "Student", surname: "A", info: "", familyMembers: "3", age: "118" }],
       }).ok,
     ).toBe(false);
 
@@ -182,7 +211,9 @@ describe("validateRevisionPayload (server-side allowlisting)", () => {
         goal: "Tampered goal",
         risk: "Tampered risk",
         fundsNeededBy: "2030-01-01",
-        beneficiaries: [{ name: "Injected", info: "", familyMembers: "2", age: "9" }],
+        beneficiaries: [
+          { firstname: "Injected", surname: "User", info: "", familyMembers: "2", age: "9" },
+        ],
         costs: [{ description: "Updated filtration unit", amount: "49000.5", category: "NRC" }],
       },
       allowed,
@@ -224,5 +255,70 @@ describe("validateRevisionPayload (server-side allowlisting)", () => {
         new Set<ReviewFieldKey>(["costs"]),
       ).ok,
     ).toBe(false);
+  });
+});
+
+describe("validateReviewDraft", () => {
+  it("preserves approved, changes_requested, and pending decisions with outcome in_progress", () => {
+    const locked = new Set<ReviewFieldKey>(["risk"]);
+    const result = validateReviewDraft(
+      {
+        decisions: {
+          situation: { status: "approved", feedback: "" },
+          goal: { status: "changes_requested", feedback: "Clarify timeline." },
+          mission: { status: "pending", feedback: "" },
+        },
+      },
+      locked,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.outcome).toBe("in_progress");
+    const byKey = new Map(result.data.items.map((item) => [item.fieldKey, item]));
+    expect(byKey.get("risk")).toMatchObject({ status: "approved", isLocked: true });
+    expect(byKey.get("situation")).toMatchObject({ status: "approved", isLocked: false });
+    expect(byKey.get("goal")).toMatchObject({
+      status: "changes_requested",
+      feedback: "Clarify timeline.",
+      isLocked: false,
+    });
+    expect(byKey.get("mission")).toMatchObject({ status: "pending", isLocked: false });
+  });
+
+  it("rejects changes_requested without written feedback on Save & Exit", () => {
+    const result = validateReviewDraft(
+      {
+        decisions: {
+          goal: { status: "changes_requested", feedback: "   " },
+        },
+      },
+      new Set<ReviewFieldKey>(),
+    );
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("validateRevisionDraft", () => {
+  it("accepts partial flagged edits and skips incomplete table rows", () => {
+    const allowed = new Set<ReviewFieldKey>(["situation", "beneficiaries", "fundsNeededBy"]);
+    const result = validateRevisionDraft(
+      {
+        situation: "Partial update",
+        fundsNeededBy: "",
+        beneficiaries: [
+          { firstname: "Student A", surname: "One", info: "", familyMembers: "3", age: "10" },
+          { firstname: "Incomplete", surname: "", familyMembers: "", age: "" },
+        ],
+      },
+      allowed,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.infrastructureFields).toEqual({ situation: "Partial update" });
+    expect(result.data.beneficiaries).toEqual([
+      { firstname: "Student A", surname: "One", additionalInfo: null, familyMembers: 3, age: 10 },
+    ]);
   });
 });

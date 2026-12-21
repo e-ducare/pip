@@ -31,7 +31,9 @@ export function NewProjectFlow({ programs }: { programs: ProgramOption[] }) {
     if (projectType === "infrastructure") {
       setStep("infrastructureForm");
     } else {
-      router.push(`/protected/projects/new/${projectType}`);
+      router.push(
+        `/protected/projects/new/${projectType}?programId=${encodeURIComponent(selectedProgram.id)}`,
+      );
     }
   }
 
@@ -81,8 +83,8 @@ export function NewProjectFlow({ programs }: { programs: ProgramOption[] }) {
             <div className="rounded-lg border border-grey-mid bg-grey-light p-6">
               <p className="text-sm font-semibold text-body">No programs assigned</p>
               <p className="mt-2 text-sm leading-relaxed text-grey-ink">
-                Your account does not currently manage any programs. Ask an E-ducare administrator to
-                assign a program before submitting a project request.
+                Your account does not currently manage any programs. Ask an E-ducare administrator
+                to assign a program before submitting a project request.
               </p>
               <button
                 className="mt-6 flex w-full cursor-not-allowed items-center justify-between rounded-[3px] border border-grass bg-grass py-3.75 pr-4.25 pl-5 text-[13px] leading-[normal] font-bold text-gallifrey opacity-45"

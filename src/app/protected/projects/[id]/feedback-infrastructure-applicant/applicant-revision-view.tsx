@@ -7,22 +7,14 @@ import type {
   Beneficiary,
   NarrativeFieldKey,
   ProjectCost,
-} from "../../[id]/feedback-reviewer/feedback-data";
+} from "../feedback-infrastructure-reviewer/feedback-data";
 import type {
   FeedbackSubmissionMeta,
   NarrativeFieldItem,
-} from "../../[id]/feedback-reviewer/reviewer-feedback-view";
-import {
-  ReviewerNote,
-  SectionHeading,
-  StatusBadge,
-  type BadgeStatus,
-} from "../_shared/review-ui";
-import {
-  areBeneficiariesEdited,
-  areCostsEdited,
-  isTextEdited,
-} from "../_shared/revision-helpers";
+} from "../feedback-infrastructure-reviewer/reviewer-feedback-view";
+import { ReviewerNote, SectionHeading, StatusBadge, type BadgeStatus } from "../_shared/review-ui";
+import { areBeneficiariesEdited, areCostsEdited, isTextEdited } from "../_shared/revision-helpers";
+import { ProgressSavedBanner } from "../../_components/form-action-bar";
 import { DateField } from "../../new/infrastructure-form";
 
 type RevisionFieldKey =
@@ -60,12 +52,11 @@ function sectionBadgeStatus(editable: boolean, updated: boolean): BadgeStatus {
   return updated ? "updated" : "changes_requested";
 }
 
-function buildNarrativeMap(
-  fields: NarrativeFieldItem[],
-): Record<NarrativeFieldKey, string> {
-  return Object.fromEntries(
-    fields.map((field) => [field.key, field.value]),
-  ) as Record<NarrativeFieldKey, string>;
+function buildNarrativeMap(fields: NarrativeFieldItem[]): Record<NarrativeFieldKey, string> {
+  return Object.fromEntries(fields.map((field) => [field.key, field.value])) as Record<
+    NarrativeFieldKey,
+    string
+  >;
 }
 
 export function ApplicantRevisionView({
@@ -80,11 +71,9 @@ export function ApplicantRevisionView({
   const isConnected = Boolean(projectId);
 
   const initialNarratives = buildNarrativeMap(narrativeFields);
-  const [narrative, setNarrative] = useState<Record<NarrativeFieldKey, string>>(
-    () => ({
-      ...initialNarratives,
-    }),
-  );
+  const [narrative, setNarrative] = useState<Record<NarrativeFieldKey, string>>(() => ({
+    ...initialNarratives,
+  }));
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>(() =>
     initialBeneficiaries.map((person) => ({ ...person })),
   );
@@ -93,10 +82,10 @@ export function ApplicantRevisionView({
   );
   const [fundsNeededBy, setFundsNeededBy] = useState(submission.fundsNeededBy);
   const [dateError, setDateError] = useState("");
-  const [additionalInfo, setAdditionalInfo] = useState(
-    submission.additionalInfo,
-  );
+  const [additionalInfo, setAdditionalInfo] = useState(submission.additionalInfo);
+  const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
@@ -117,50 +106,29 @@ export function ApplicantRevisionView({
     goal: isTextEdited(narrative.goal, initialNarratives.goal),
     mission: isTextEdited(narrative.mission, initialNarratives.mission),
     change: isTextEdited(narrative.change, initialNarratives.change),
-    sustainability: isTextEdited(
-      narrative.sustainability,
-      initialNarratives.sustainability,
-    ),
+    sustainability: isTextEdited(narrative.sustainability, initialNarratives.sustainability),
     beneficiaries: areBeneficiariesEdited(beneficiaries, initialBeneficiaries),
     costs: areCostsEdited(costs, initialCosts),
-    fundsNeededBy:
-      fundsNeededBy.trim().length > 0 &&
-      fundsNeededBy !== submission.fundsNeededBy,
-    additionalInfo: isTextEdited(
-      additionalInfo,
-      submission.additionalInfo,
-      false,
-    ),
+    fundsNeededBy: fundsNeededBy.trim().length > 0 && fundsNeededBy !== submission.fundsNeededBy,
+    additionalInfo: isTextEdited(additionalInfo, submission.additionalInfo, false),
   };
 
-  const requestedSections = sectionMeta.filter((section) =>
-    needsRevision(section.key),
-  );
-  const updatedCount = requestedSections.filter(
-    (section) => sectionEdited[section.key],
-  ).length;
+  const requestedSections = sectionMeta.filter((section) => needsRevision(section.key));
+  const updatedCount = requestedSections.filter((section) => sectionEdited[section.key]).length;
   const allRequestedEdited =
     requestedSections.length > 0 && updatedCount === requestedSections.length;
 
   function updateBeneficiary(id: string, patch: Partial<Beneficiary>) {
     setBeneficiaries((current) =>
-      current.map((person) =>
-        person.id === id ? { ...person, ...patch } : person,
-      ),
+      current.map((person) => (person.id === id ? { ...person, ...patch } : person)),
     );
   }
 
   function updateCost(id: string, patch: Partial<ProjectCost>) {
-    setCosts((current) =>
-      current.map((cost) => (cost.id === id ? { ...cost, ...patch } : cost)),
-    );
+    setCosts((current) => current.map((cost) => (cost.id === id ? { ...cost, ...patch } : cost)));
   }
 
-  function removeRow<T extends { id: string }>(
-    rows: T[],
-    id: string,
-    update: (next: T[]) => void,
-  ) {
+  function removeRow<T extends { id: string }>(rows: T[], id: string, update: (next: T[]) => void) {
     if (rows.length > 1) update(rows.filter((row) => row.id !== id));
   }
 
@@ -176,23 +144,8 @@ export function ApplicantRevisionView({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    if (!event.currentTarget.reportValidity()) return;
-    if (needsRevision("fundsNeededBy") && !fundsNeededBy) {
-      setDateError("Select the date by which the funds are needed.");
-      return;
-    }
-    if (!allRequestedEdited) return;
-
-    if (!projectId) {
-      setSubmitted(true);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-
-    const payload: Record<string, unknown> = {};
+  function buildPayload(action?: "save_and_exit") {
+    const payload: Record<string, unknown> = action ? { action } : {};
     for (const field of narrativeFields) {
       if (needsRevision(field.key)) {
         payload[field.key] = narrative[field.key].trim();
@@ -200,7 +153,8 @@ export function ApplicantRevisionView({
     }
     if (needsRevision("beneficiaries")) {
       payload.beneficiaries = beneficiaries.map((person) => ({
-        name: person.name.trim(),
+        firstname: person.firstname.trim(),
+        surname: person.surname.trim(),
         info: person.info.trim(),
         familyMembers: person.familyMembers.trim(),
         age: person.age.trim(),
@@ -219,26 +173,70 @@ export function ApplicantRevisionView({
     if (needsRevision("additionalInfo")) {
       payload.additionalInfo = additionalInfo.trim();
     }
+    return payload;
+  }
 
-    setSubmitting(true);
+  async function handleSaveAndExit() {
+    if (!projectId || saving || submitting) return;
+    setError("");
+    setSaving(true);
     try {
-      const response = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/revise`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        },
-      );
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/revise`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPayload("save_and_exit")),
+      });
       const result = (await response.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
       } | null;
 
       if (!response.ok || !result?.ok) {
-        setError(
-          result?.error || "Could not submit your revision. Please try again.",
-        );
+        setError(result?.error || "Could not save your revision progress. Please try again.");
+        return;
+      }
+
+      setSavedBanner(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setError("Could not save your revision progress. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!event.currentTarget.reportValidity()) return;
+    if (needsRevision("fundsNeededBy") && !fundsNeededBy) {
+      setDateError("Select the date by which the funds are needed.");
+      return;
+    }
+    if (!allRequestedEdited) return;
+
+    if (!projectId) {
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const payload = buildPayload();
+
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/revise`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !result?.ok) {
+        setError(result?.error || "Could not submit your revision. Please try again.");
         return;
       }
 
@@ -255,6 +253,10 @@ export function ApplicantRevisionView({
   const headerPillText = isConnected
     ? `Round ${submission.currentRound} · Needs revision`
     : "Demo · Not connected";
+
+  if (savedBanner) {
+    return <ProgressSavedBanner />;
+  }
 
   if (submitted) {
     return (
@@ -278,9 +280,7 @@ export function ApplicantRevisionView({
             </div>
           </div>
           <span className="rounded-full border border-courgette bg-cucumber px-3 py-1.5 text-[10px] font-bold tracking-[0.08em] text-grass-dark uppercase">
-            {isConnected
-              ? `Round ${submission.currentRound + 1} · Resubmitted`
-              : headerPillText}
+            {isConnected ? `Round ${submission.currentRound + 1} · Resubmitted` : headerPillText}
           </span>
         </header>
 
@@ -299,16 +299,14 @@ export function ApplicantRevisionView({
           </h2>
           <p className="mt-3.5 text-sm leading-[1.6] text-grey-ink">
             All {requestedSections.length} requested sections for{" "}
-            <span className="font-semibold text-body">
-              {submission.projectName}
-            </span>{" "}
-            have been updated. Previously approved sections remained locked.
+            <span className="font-semibold text-body">{submission.projectName}</span> have been
+            updated. Previously approved sections remained locked.
           </p>
           {!isConnected && (
             <>
               <p className="mt-2 text-xs text-grey-ink">
-                Demo only: these edits are held in browser state and are not
-                saved to a database yet.
+                Demo only: these edits are held in browser state and are not saved to a database
+                yet.
               </p>
               <button
                 type="button"
@@ -374,8 +372,7 @@ export function ApplicantRevisionView({
               Needs revision
             </span>
             <span className="rounded-lg bg-grey-light px-3.5 py-2 text-xs text-grey-ink">
-              Review round {submission.currentRound} · Submitted{" "}
-              {submission.submittedOn}
+              Review round {submission.currentRound} · Submitted {submission.submittedOn}
             </span>
           </div>
         </div>
@@ -383,17 +380,13 @@ export function ApplicantRevisionView({
         <div className="mt-5 border-t border-grey-mid pt-4">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-body">
-              Sections to update ({updatedCount} of {requestedSections.length}{" "}
-              updated)
+              Sections to update ({updatedCount} of {requestedSections.length} updated)
             </p>
             <p className="text-[11px] text-grey-ink">
               Approved sections are locked and cannot be edited.
             </p>
           </div>
-          <nav
-            aria-label="Sections needing revision"
-            className="flex flex-wrap gap-2"
-          >
+          <nav aria-label="Sections needing revision" className="flex flex-wrap gap-2">
             {requestedSections.map((section) => {
               const updated = sectionEdited[section.key];
               return (
@@ -435,9 +428,7 @@ export function ApplicantRevisionView({
                     >
                       {field.label}
                     </label>
-                    <StatusBadge
-                      status={sectionBadgeStatus(editable, updated)}
-                    />
+                    <StatusBadge status={sectionBadgeStatus(editable, updated)} />
                   </div>
                   <ReviewerNote feedback={reviewerFeedback[field.key]} />
                   <p className="mb-1.5 text-[10px] font-semibold text-grey-ink">
@@ -478,10 +469,7 @@ export function ApplicantRevisionView({
             number="01"
             title="Beneficiaries"
             note="People or households this project will support."
-            status={sectionBadgeStatus(
-              needsRevision("beneficiaries"),
-              sectionEdited.beneficiaries,
-            )}
+            status={sectionBadgeStatus(needsRevision("beneficiaries"), sectionEdited.beneficiaries)}
           />
           <ReviewerNote feedback={reviewerFeedback.beneficiaries} />
           <div className="overflow-x-auto rounded-xl border border-grey-mid bg-gallifrey">
@@ -489,7 +477,10 @@ export function ApplicantRevisionView({
               <thead className="bg-grey-light">
                 <tr className="text-[10px] font-bold tracking-[0.08em] text-grey-ink uppercase">
                   <th scope="col" className="px-3.5 py-3">
-                    Name
+                    FirstName
+                  </th>
+                  <th scope="col" className="px-3.5 py-3">
+                    Surname
                   </th>
                   <th scope="col" className="px-3.5 py-3">
                     Additional info
@@ -512,18 +503,19 @@ export function ApplicantRevisionView({
                   const editable = needsRevision("beneficiaries");
                   const updated = editable && sectionEdited.beneficiaries;
                   const cellClass = controlClass(editable, updated);
+                  const fullName = `${person.firstname} ${person.surname}`.trim();
 
                   return (
                     <tr key={person.id} className="border-t border-grey-mid">
                       <td className="p-2">
                         <input
-                          aria-label={`Beneficiary name, ${person.name || "new row"}`}
-                          value={person.name}
+                          aria-label={`Beneficiary first name, ${fullName || "new row"}`}
+                          value={person.firstname}
                           readOnly={!editable}
                           required={editable}
                           onChange={(event) =>
                             updateBeneficiary(person.id, {
-                              name: event.target.value,
+                              firstname: event.target.value,
                             })
                           }
                           className={cellClass}
@@ -531,7 +523,21 @@ export function ApplicantRevisionView({
                       </td>
                       <td className="p-2">
                         <input
-                          aria-label={`Additional information for ${person.name || "new row"}`}
+                          aria-label={`Beneficiary surname, ${fullName || "new row"}`}
+                          value={person.surname}
+                          readOnly={!editable}
+                          required={editable}
+                          onChange={(event) =>
+                            updateBeneficiary(person.id, {
+                              surname: event.target.value,
+                            })
+                          }
+                          className={cellClass}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          aria-label={`Additional information for ${fullName || "new row"}`}
                           value={person.info}
                           readOnly={!editable}
                           onChange={(event) =>
@@ -544,7 +550,7 @@ export function ApplicantRevisionView({
                       </td>
                       <td className="p-2">
                         <input
-                          aria-label={`Family members for ${person.name || "new row"}`}
+                          aria-label={`Family members for ${fullName || "new row"}`}
                           type="number"
                           min="1"
                           value={person.familyMembers}
@@ -560,7 +566,7 @@ export function ApplicantRevisionView({
                       </td>
                       <td className="p-2">
                         <input
-                          aria-label={`Age for ${person.name || "new row"}`}
+                          aria-label={`Age for ${fullName || "new row"}`}
                           type="number"
                           min="0"
                           max="117"
@@ -581,12 +587,10 @@ export function ApplicantRevisionView({
                             type="button"
                             disabled={beneficiaries.length === 1}
                             onClick={() =>
-                              removeRow(beneficiaries, person.id, (next) =>
-                                setBeneficiaries(next),
-                              )
+                              removeRow(beneficiaries, person.id, (next) => setBeneficiaries(next))
                             }
                             className="cursor-pointer rounded-md px-2.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                            aria-label={`Remove ${person.name || "row"}`}
+                            aria-label={`Remove ${fullName || "row"}`}
                           >
                             Remove
                           </button>
@@ -606,7 +610,8 @@ export function ApplicantRevisionView({
                   ...current,
                   {
                     id: crypto.randomUUID(),
-                    name: "",
+                    firstname: "",
+                    surname: "",
                     info: "",
                     familyMembers: "",
                     age: "",
@@ -620,20 +625,13 @@ export function ApplicantRevisionView({
           )}
         </section>
 
-        <section
-          id="section-costs"
-          aria-labelledby="costs-title"
-          className="mb-12 scroll-mt-6"
-        >
+        <section id="section-costs" aria-labelledby="costs-title" className="mb-12 scroll-mt-6">
           <SectionHeading
             id="costs-title"
             number="02"
             title="Summary of projected costs"
             note="Show how the requested funds would be used."
-            status={sectionBadgeStatus(
-              needsRevision("costs"),
-              sectionEdited.costs,
-            )}
+            status={sectionBadgeStatus(needsRevision("costs"), sectionEdited.costs)}
           />
           <ReviewerNote feedback={reviewerFeedback.costs} />
           <p className={`mb-3.5 text-xs leading-relaxed ${muted}`}>
@@ -647,7 +645,7 @@ export function ApplicantRevisionView({
                     Description of items required
                   </th>
                   <th scope="col" className="px-3.5 py-3">
-                    Amount · local currency
+                    Amount · {submission.currency ?? "USD"}
                   </th>
                   <th scope="col" className="px-3.5 py-3">
                     NRC / RC
@@ -690,9 +688,7 @@ export function ApplicantRevisionView({
                           value={cost.amount}
                           readOnly={!editable}
                           required={editable}
-                          onChange={(event) =>
-                            updateCost(cost.id, { amount: event.target.value })
-                          }
+                          onChange={(event) => updateCost(cost.id, { amount: event.target.value })}
                           className={cellClass}
                         />
                       </td>
@@ -703,8 +699,7 @@ export function ApplicantRevisionView({
                           disabled={!editable}
                           onChange={(event) =>
                             updateCost(cost.id, {
-                              category: event.target
-                                .value as ProjectCost["category"],
+                              category: event.target.value as ProjectCost["category"],
                             })
                           }
                           className={`${cellClass} disabled:cursor-default disabled:opacity-100`}
@@ -718,11 +713,7 @@ export function ApplicantRevisionView({
                           <button
                             type="button"
                             disabled={costs.length === 1}
-                            onClick={() =>
-                              removeRow(costs, cost.id, (next) =>
-                                setCosts(next),
-                              )
-                            }
+                            onClick={() => removeRow(costs, cost.id, (next) => setCosts(next))}
                             className="cursor-pointer rounded-md px-2.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                             aria-label={`Remove ${cost.description || "row"}`}
                           >
@@ -795,10 +786,7 @@ export function ApplicantRevisionView({
         >
           <article className="rounded-xl border border-grey-mid bg-gallifrey p-4.5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="revision-additional-info"
-                className="text-sm font-semibold"
-              >
+              <label htmlFor="revision-additional-info" className="text-sm font-semibold">
                 Additional information
               </label>
               <StatusBadge
@@ -827,20 +815,30 @@ export function ApplicantRevisionView({
                 ? "All requested sections have been updated. You can resubmit for review."
                 : `Update all ${requestedSections.length} requested sections (${requestedSections.length - updatedCount} remaining) before resubmitting.`}
             </p>
-            <button
-              type="submit"
-              disabled={!allRequestedEdited || submitting}
-              className={`inline-flex min-w-52 items-center justify-between gap-8 rounded-md border px-4.5 py-3 text-xs font-bold transition-colors ${
-                allRequestedEdited && !submitting
-                  ? "cursor-pointer border-grass bg-grass text-gallifrey hover:bg-grass-mid"
-                  : "cursor-not-allowed border-grey-mid bg-grey-mid text-body"
-              }`}
-            >
-              <span>
-                {submitting ? "Submitting..." : "Resubmit for review"}
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {isConnected && (
+                <button
+                  type="button"
+                  disabled={saving || submitting}
+                  onClick={() => void handleSaveAndExit()}
+                  className="inline-flex min-w-36 cursor-pointer items-center justify-center rounded-md border border-grey-mid bg-gallifrey px-4.5 py-3 text-xs font-semibold text-body transition-colors enabled:hover:border-grass enabled:hover:bg-cucumber disabled:cursor-wait disabled:opacity-60"
+                >
+                  <span>{saving ? "Saving…" : "Save & Exit"}</span>
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={!allRequestedEdited || saving || submitting}
+                className={`inline-flex min-w-52 items-center justify-between gap-8 rounded-md border px-4.5 py-3 text-xs font-bold transition-colors ${
+                  allRequestedEdited && !saving && !submitting
+                    ? "cursor-pointer border-grass bg-grass text-gallifrey hover:bg-grass-mid"
+                    : "cursor-not-allowed border-grey-mid bg-grey-mid text-body"
+                }`}
+              >
+                <span>{submitting ? "Submitting..." : "Resubmit for review"}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
           </div>
           {error && (
             <p className="mt-3 text-right text-xs text-red-600" role="alert">

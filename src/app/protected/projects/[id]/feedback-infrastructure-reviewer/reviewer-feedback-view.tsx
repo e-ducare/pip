@@ -10,7 +10,8 @@ import type {
   ReviewDecision,
   ReviewStatus,
 } from "./feedback-data";
-import { ReviewerNote, SectionHeading, StatusBadge, type BadgeStatus } from "../_shared/review-ui";
+import { ReviewTools, SectionHeading, StatusBadge, type BadgeStatus } from "../_shared/review-ui";
+import { ProgressSavedBanner } from "../../_components/form-action-bar";
 
 export type FeedbackSubmissionMeta = {
   projectName: string;
@@ -20,6 +21,7 @@ export type FeedbackSubmissionMeta = {
   programName?: string;
   submittedOn: string;
   currentRound: number;
+  currency?: string;
   fundsNeededBy: string;
   additionalInfo: string;
 };
@@ -72,84 +74,6 @@ function rowFieldClass(status: ReviewStatus, enabled: boolean) {
   ].join(" ");
 }
 
-function ReviewTools({
-  decision,
-  mode,
-  onChange,
-}: {
-  decision: ReviewDecision;
-  mode: ViewMode;
-  onChange: (patch: Partial<ReviewDecision>) => void;
-}) {
-  const needsChanges = decision.status === "changes_requested";
-
-  if (decision.locked && decision.status === "approved") {
-    return (
-      <p className="mt-3 text-[11px] font-medium text-grass-dark">
-        Approved in a previous review round. Locked against further edits.
-      </p>
-    );
-  }
-
-  if (mode === "preview") {
-    return needsChanges ? (
-      <div className="mt-2">
-        <ReviewerNote
-          heading="Reason for requested change"
-          feedback={decision.feedback || "No reason provided yet."}
-        />
-      </div>
-    ) : null;
-  }
-
-  return (
-    <div className="mt-3.5">
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          aria-pressed={decision.status === "approved"}
-          onClick={() => onChange({ status: "approved" })}
-          className={`cursor-pointer rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
-            decision.status === "approved"
-              ? "border-grass bg-grass text-gallifrey"
-              : "border-grey-mid bg-gallifrey text-body hover:border-grass hover:bg-cucumber"
-          }`}
-        >
-          ✓ Approve
-        </button>
-        <button
-          type="button"
-          aria-pressed={needsChanges}
-          onClick={() => onChange({ status: "changes_requested" })}
-          className={`cursor-pointer rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
-            needsChanges
-              ? "border-red-600 bg-red-600 text-white"
-              : "border-grey-mid bg-gallifrey text-body hover:border-red-400 hover:bg-red-50"
-          }`}
-        >
-          Request changes
-        </button>
-      </div>
-      {needsChanges && (
-        <label className="mt-3 block">
-          <span className="mb-1.5 block text-[11px] font-semibold text-red-800">
-            Reason for requested change <span aria-hidden="true">*</span>
-          </span>
-          <textarea
-            value={decision.feedback}
-            onChange={(event) => onChange({ feedback: event.target.value })}
-            required
-            aria-required="true"
-            placeholder="Explain what needs to change and why."
-            rows={2}
-            className="w-full resize-y rounded-md border border-red-300 bg-gallifrey px-3 py-2.5 text-xs leading-relaxed text-body outline-none placeholder:text-grey-ink focus:border-red-500 focus:ring-3 focus:ring-red-500/15"
-          />
-        </label>
-      )}
-    </div>
-  );
-}
-
 export function ReviewerFeedbackView({
   projectId,
   submission,
@@ -164,7 +88,9 @@ export function ReviewerFeedbackView({
   const isConnected = Boolean(projectId);
   const [mode, setMode] = useState<ViewMode>(readOnly ? "preview" : "edit");
   const [decisions, setDecisions] = useState(initialDecisions);
+  const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
   const [error, setError] = useState("");
   const [submittedOutcome, setSubmittedOutcome] = useState<"needs_revision" | "approved" | null>(
     null,
@@ -209,9 +135,46 @@ export function ReviewerFeedbackView({
     isConnected &&
     !readOnly &&
     !submittedOutcome &&
+    !saving &&
     !submitting &&
     counts.pending === 0 &&
     missingFeedbackCount === 0;
+
+  async function handleSaveAndExit() {
+    if (!projectId || readOnly || submittedOutcome || saving || submitting) return;
+    if (missingFeedbackCount > 0) {
+      setError(
+        `Add a written reason for the ${missingFeedbackCount} section${missingFeedbackCount === 1 ? "" : "s"} marked as changes requested before saving.`,
+      );
+      return;
+    }
+
+    setError("");
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save_and_exit", decisions }),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !result?.ok) {
+        setError(result?.error || "Could not save your review progress. Please try again.");
+        return;
+      }
+
+      setSavedBanner(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setError("Could not save your review progress. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function handleSubmitFeedback() {
     if (!projectId || !canSubmit) return;
@@ -250,6 +213,10 @@ export function ReviewerFeedbackView({
     : isConnected
       ? `Round ${submission.currentRound} · Awaiting review`
       : "Sample data · Not connected";
+
+  if (savedBanner) {
+    return <ProgressSavedBanner />;
+  }
 
   return (
     <main className="mx-auto w-full max-w-270 pb-16">
@@ -437,7 +404,10 @@ export function ReviewerFeedbackView({
               <thead className="bg-grey-light">
                 <tr className="text-[10px] font-bold tracking-[0.08em] text-grey-ink uppercase">
                   <th scope="col" className="px-3.5 py-3">
-                    Name
+                    FirstName
+                  </th>
+                  <th scope="col" className="px-3.5 py-3">
+                    Surname
                   </th>
                   <th scope="col" className="px-3.5 py-3">
                     Additional info
@@ -451,47 +421,58 @@ export function ReviewerFeedbackView({
                 </tr>
               </thead>
               <tbody>
-                {beneficiaries.map((beneficiary) => (
-                  <tr key={beneficiary.id} className="border-t border-grey-mid">
-                    <td className="p-2">
-                      <input
-                        aria-label={`Beneficiary name, ${beneficiary.name}`}
-                        value={beneficiary.name}
-                        readOnly
-                        className={rowFieldClass("pending", false)}
-                      />
-                    </td>
-                    <td className="p-2">
-                      <input
-                        aria-label={`Additional information for ${beneficiary.name}`}
-                        value={beneficiary.info}
-                        readOnly
-                        className={rowFieldClass("pending", false)}
-                      />
-                    </td>
-                    <td className="p-2">
-                      <input
-                        aria-label={`Family members for ${beneficiary.name}`}
-                        type="number"
-                        min="1"
-                        value={beneficiary.familyMembers}
-                        readOnly
-                        className={rowFieldClass("pending", false)}
-                      />
-                    </td>
-                    <td className="p-2">
-                      <input
-                        aria-label={`Age for ${beneficiary.name}`}
-                        type="number"
-                        min="0"
-                        max="117"
-                        value={beneficiary.age}
-                        readOnly
-                        className={rowFieldClass("pending", false)}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                {beneficiaries.map((beneficiary) => {
+                  const fullName = `${beneficiary.firstname} ${beneficiary.surname}`.trim();
+                  return (
+                    <tr key={beneficiary.id} className="border-t border-grey-mid">
+                      <td className="p-2">
+                        <input
+                          aria-label={`Beneficiary first name, ${fullName}`}
+                          value={beneficiary.firstname}
+                          readOnly
+                          className={rowFieldClass("pending", false)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          aria-label={`Beneficiary surname, ${fullName}`}
+                          value={beneficiary.surname}
+                          readOnly
+                          className={rowFieldClass("pending", false)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          aria-label={`Additional information for ${fullName}`}
+                          value={beneficiary.info}
+                          readOnly
+                          className={rowFieldClass("pending", false)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          aria-label={`Family members for ${fullName}`}
+                          type="number"
+                          min="1"
+                          value={beneficiary.familyMembers}
+                          readOnly
+                          className={rowFieldClass("pending", false)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          aria-label={`Age for ${fullName}`}
+                          type="number"
+                          min="0"
+                          max="117"
+                          value={beneficiary.age}
+                          readOnly
+                          className={rowFieldClass("pending", false)}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -527,7 +508,7 @@ export function ReviewerFeedbackView({
                     Description of items required
                   </th>
                   <th scope="col" className="px-3.5 py-3">
-                    Amount · local currency
+                    Amount · {submission.currency ?? "USD"}
                   </th>
                   <th scope="col" className="px-3.5 py-3">
                     NRC / RC
@@ -621,18 +602,28 @@ export function ReviewerFeedbackView({
                         : "All sections approved. Submitting will approve this project."}
             </p>
             {!isPreview && (
-              <button
-                type="button"
-                disabled={!canSubmit}
-                onClick={handleSubmitFeedback}
-                title={
-                  !isConnected ? "Submission will be connected in a future step" : undefined
-                }
-                className="inline-flex min-w-47 cursor-pointer items-center justify-between gap-8 rounded-md border border-grass bg-grass px-4.5 py-3 text-xs font-bold text-gallifrey transition-colors enabled:hover:bg-grass-mid disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                <span>{submitting ? "Submitting..." : "Submit feedback"}</span>
-                <span aria-hidden="true">→</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                {isConnected && !submittedOutcome && (
+                  <button
+                    type="button"
+                    disabled={saving || submitting}
+                    onClick={() => void handleSaveAndExit()}
+                    className="inline-flex min-w-36 cursor-pointer items-center justify-center rounded-md border border-grey-mid bg-gallifrey px-4.5 py-3 text-xs font-semibold text-body transition-colors enabled:hover:border-grass enabled:hover:bg-cucumber disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <span>{saving ? "Saving…" : "Save & Exit"}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  onClick={handleSubmitFeedback}
+                  title={!isConnected ? "Submission will be connected in a future step" : undefined}
+                  className="inline-flex min-w-47 cursor-pointer items-center justify-between gap-8 rounded-md border border-grass bg-grass px-4.5 py-3 text-xs font-bold text-gallifrey transition-colors enabled:hover:bg-grass-mid disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <span>{submitting ? "Submitting..." : "Submit feedback"}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
             )}
           </div>
           {error && (

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import {
   isUuid,
+  validateReviewDraft,
   validateReviewSubmission,
   type ReviewFieldKey,
 } from "@/lib/project-validation";
@@ -10,10 +11,7 @@ import { isAdminUser } from "@/lib/projects";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
     return Response.json({ ok: false, error: "Sign in to submit a review." }, { status: 401 });
@@ -73,7 +71,7 @@ export async function POST(
       const priorApprovedResult = await client.query<{ field_key: ReviewFieldKey }>(
         `select pri.field_key
          from public.project_reviews pr
-         join public.project_review_items pri on pri.review_id = pr.id
+         join public.infrastructure_review_items pri on pri.review_id = pr.id
          where pr.project_id = $1
            and pr.round_number = $2
            and pri.status = 'approved'`,
@@ -84,7 +82,15 @@ export async function POST(
       }
     }
 
-    const validated = validateReviewSubmission(rawBody, priorLockedKeys);
+    const isSaveAndExit =
+      typeof rawBody === "object" &&
+      rawBody !== null &&
+      !Array.isArray(rawBody) &&
+      (rawBody as Record<string, unknown>).action === "save_and_exit";
+
+    const validated = isSaveAndExit
+      ? validateReviewDraft(rawBody, priorLockedKeys)
+      : validateReviewSubmission(rawBody, priorLockedKeys);
     if (!validated.ok) {
       await client.query("ROLLBACK");
       return Response.json({ ok: false, error: validated.error }, { status: 400 });
@@ -95,7 +101,7 @@ export async function POST(
     const reviewResult = await client.query<{ id: string }>(
       `insert into public.project_reviews
         (project_id, round_number, reviewed_by, outcome, date_sent)
-       values ($1, $2, $3, $4, now())
+       values ($1, $2, $3, $4, case when $4 = 'in_progress' then null else now() end)
        on conflict (project_id, round_number) do update
        set reviewed_by = excluded.reviewed_by,
            outcome = excluded.outcome,
@@ -107,7 +113,7 @@ export async function POST(
 
     for (const item of items) {
       await client.query(
-        `insert into public.project_review_items
+        `insert into public.infrastructure_review_items
           (review_id, field_key, status, feedback, is_locked)
          values ($1, $2, $3, $4, $5)
          on conflict (review_id, field_key) do update
@@ -118,13 +124,22 @@ export async function POST(
       );
     }
 
-    await client.query(
-      `update public.projects
-       set status = $1,
-           updated_at = now()
-       where id = $2`,
-      [outcome, projectId],
-    );
+    if (!isSaveAndExit) {
+      await client.query(
+        `update public.projects
+         set status = $1,
+             updated_at = now()
+         where id = $2`,
+        [outcome, projectId],
+      );
+    } else {
+      await client.query(
+        `update public.projects
+         set updated_at = now()
+         where id = $1`,
+        [projectId],
+      );
+    }
 
     await client.query("COMMIT");
     return Response.json({

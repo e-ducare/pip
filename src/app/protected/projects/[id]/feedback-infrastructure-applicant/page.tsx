@@ -3,7 +3,7 @@ import {
   initialCosts,
   initialSubmission,
   narrativeFields,
-} from "../../[id]/feedback-reviewer/feedback-data";
+} from "../feedback-infrastructure-reviewer/feedback-data";
 import { ApplicantRevisionView } from "./applicant-revision-view";
 import { reviewerFeedback } from "./revision-data";
 
