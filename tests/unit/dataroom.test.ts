@@ -22,9 +22,10 @@ describe("formatDriveFolderLabel", () => {
 });
 
 describe("isReviewerEmail", () => {
-  it("authorizes @e-ducare.org addresses and configured DATAROOM_REVIEWER_EMAIL entries", () => {
+  it("authorizes DATAROOM_REVIEWER_EMAIL entries, or the default reviewer when unset", () => {
     expect(isReviewerEmail("dataroom_reviewer@e-ducare.org")).toBe(true);
-    expect(isReviewerEmail("BOARD@E-DUCARE.ORG")).toBe(true);
+    expect(isReviewerEmail("DATAROOM_REVIEWER@E-DUCARE.ORG", "")).toBe(true);
+    expect(isReviewerEmail("someone@e-ducare.org")).toBe(false);
     expect(isReviewerEmail("partner@other.org")).toBe(false);
     expect(isReviewerEmail("partner@other.org", "partner@other.org")).toBe(true);
     expect(isReviewerEmail("auditor@external.org", "a@b.org, auditor@external.org")).toBe(true);

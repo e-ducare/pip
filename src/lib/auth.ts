@@ -4,11 +4,16 @@ import { betterAuth } from "better-auth";
 import type { GenericEndpointContext } from "@better-auth/core";
 import { getCurrentAuthEndpointContext } from "@better-auth/core/context";
 import { setSessionCookie } from "better-auth/cookies";
+import { admin } from "better-auth/plugins";
+import { createAccessControl } from "better-auth/plugins/access";
+import { defaultStatements } from "better-auth/plugins/admin/access";
 import { sendAuthEmail } from "./auth-email";
 import { requiredEnv } from "./auth-env";
 import { pool } from "./db";
 
 const baseURL = requiredEnv("BETTER_AUTH_URL");
+
+const accessControl = createAccessControl(defaultStatements);
 
 export const auth = betterAuth({
   appName: "PIP",
@@ -26,6 +31,20 @@ export const auth = betterAuth({
   },
   secret: requiredEnv("BETTER_AUTH_SECRET"),
   database: pool,
+  plugins: [
+    admin({
+      ac: accessControl,
+      // Permissions for Better Auth's own admin API. Every role in lib/roles.ts needs an entry.
+      roles: {
+        admin: accessControl.newRole({ user: ["create", "set-role", "ban"] }),
+        board: accessControl.newRole({}),
+      },
+      bannedUserMessage: "Your PIP account was removed. Contact an E-ducare admin.",
+    }),
+  ],
+  // Admin changes go through the server actions in protected/admin/users, which add rules
+  // these endpoints lack, such as the email domain and keeping your own admin role.
+  disabledPaths: ["/admin/create-user", "/admin/set-role", "/admin/ban-user", "/admin/unban-user"],
   advanced: {
     // Cloudflare sets this header from the client connection; clients can forge x-forwarded-for.
     ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
@@ -34,6 +53,8 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
+    // Accounts start as an invite from an admin.
+    disableSignUp: true,
     requireEmailVerification: true,
     revokeSessionsOnPasswordReset: true,
     // Signs the user in. Better Auth has no option for this yet:
@@ -58,7 +79,6 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
-    sendOnSignUp: true,
     autoSignInAfterVerification: true,
     async sendVerificationEmail({ user, url }) {
       sendAuthEmail({

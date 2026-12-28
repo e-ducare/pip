@@ -100,9 +100,8 @@ export function isReviewerEmail(
 ): boolean {
   const normalized = email?.trim().toLowerCase() ?? "";
   if (!normalized || !normalized.includes("@")) return false;
-  if (normalized.endsWith("@e-ducare.org")) return true;
 
-  const configuredList = (configuredReviewerEmail ?? "")
+  const configuredList = (configuredReviewerEmail?.trim() || REVIEWER_EMAIL)
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean);

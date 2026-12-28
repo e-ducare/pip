@@ -75,13 +75,23 @@ Better Auth sessions do not populate Supabase's `auth.uid()`. Future application
 pnpm dev
 ```
 
-`pnpm dev` runs the app with Vite inside workerd, the Workers runtime. Open http://localhost:3000 and sign up. The email verification link signs you in and opens `/protected`. `/auth/login` also offers verification resend and password recovery; logging in with an unverified email does not send a new link.
+`pnpm dev` runs the app with Vite inside workerd, the Workers runtime. Open http://localhost:3000 and log in; accounts start as an [invite](#users-and-roles). `/auth/login` also offers verification resend and password recovery; logging in with an unverified email does not send a new link.
 
 `src/lib/auth.ts` configures Better Auth. `src/lib/auth-email.ts` sends plain-text verification and reset links through Resend using `after()`, which vinext passes to the Worker's `waitUntil`. Delivery runs after the response, so a success message confirms the request, not delivery. Monitor Workers Logs and Resend delivery logs for failures; users can request another link. There is no persistent email retry queue.
 
 A password reset revokes all sessions, then signs the user in with a new one and marks their email verified. `src/proxy.ts` validates the database session on every route except `/auth/*`, `/api/auth/*`, and static assets. It redirects requests without a session to login and renews the session cookie, which Server Components cannot set. Pages, route handlers, and server actions still validate the session before accessing data.
 
 Better Auth's default rate limiter keeps counters in memory, and each Workers isolate has its own, so limits apply per isolate. Before a public launch, configure shared rate-limit storage or a Cloudflare rate limiting rule. Better Auth reads the client IP from `cf-connecting-ip`, which Cloudflare sets.
+
+### Users and roles
+
+Sign-up is closed. Admins invite people with an `@e-ducare.org` address at `/protected/admin/users`, which emails a set-password link valid for 7 days. Admins also set roles (`admin`, `board`) there, and remove or restore users. A removed user is signed out and can't log in.
+
+Make the first admin with SQL:
+
+```sql
+update public."user" set role = 'admin' where email = '<you>@e-ducare.org';
+```
 
 ## Validation
 
@@ -100,13 +110,13 @@ pnpm start
 
 Tests run in Node, where `tests/cloudflare-workers.ts` stands in for the Workers runtime module and points auth at `TEST_DATABASE_URL`. They mock Resend and never deliver email.
 
-`pnpm test` runs unit tests and skips database integration tests unless `TEST_DATABASE_URL` is set. To run integration tests, create a disposable local Postgres database named `pip_auth_test`, create the `anon`, `authenticated`, and `service_role` Postgres roles, and apply the migration. These roles represent Supabase's Data API roles, not application roles.
+`pnpm test` runs unit tests and skips database integration tests unless `TEST_DATABASE_URL` is set. To run integration tests, create a disposable local Postgres database named `pip_auth_test`, create the `anon`, `authenticated`, and `service_role` Postgres roles, and apply the migrations in order, except `20261002120000_infrastructure_form_owner.sql`, which alters tables that no migration creates. These roles represent Supabase's Data API roles, not application roles.
 
 ```sh
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:55439/pip_auth_test pnpm test
 ```
 
-Integration tests refuse non-local URLs and other database names. They truncate only the four auth tables in that disposable database. They check email verification, login/logout, reset token expiry and reuse, session revocation, trusted redirects, schema compatibility, and Data API privileges.
+Integration tests refuse non-local URLs and other database names. They delete all users and programs in that disposable database. They check email verification, login/logout, reset token expiry and reuse, session revocation, trusted redirects, schema compatibility, and Data API privileges.
 
 ## Deploy
 

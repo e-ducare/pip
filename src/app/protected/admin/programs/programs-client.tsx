@@ -3,14 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  ChevronDown,
-  PencilLine,
-  Plus,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, PencilLine, Plus, X } from "lucide-react";
 import type { AdminProgram, ProgramManager } from "../types";
 import { deleteProgram as deleteProgramAction, saveProgram } from "./actions";
 
@@ -25,9 +18,7 @@ export default function ProgramsClient({
   const [isAddProgramOpen, setIsAddProgramOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
-  const [editingProgram, setEditingProgram] = useState<AdminProgram | null>(
-    null,
-  );
+  const [editingProgram, setEditingProgram] = useState<AdminProgram | null>(null);
   const [programName, setProgramName] = useState("");
   const [selectedManagerId, setSelectedManagerId] = useState("");
   const [isManagerMenuOpen, setIsManagerMenuOpen] = useState(false);
@@ -37,8 +28,9 @@ export default function ProgramsClient({
   const managerMenuRef = useRef<HTMLDivElement>(null);
 
   const selectedManager =
-    availableManagers.find((manager) => manager.id === selectedManagerId) ??
-    null;
+    [...availableManagers, ...(editingProgram?.managers ?? [])].find(
+      (manager) => manager.id === selectedManagerId,
+    ) ?? null;
 
   const hasProgramChanges =
     editingProgram !== null &&
@@ -97,12 +89,7 @@ export default function ProgramsClient({
   }
 
   async function handleDeleteProgram() {
-    if (
-      !editingProgram ||
-      !deleteAcknowledged ||
-      editingProgram.hasProjects ||
-      isDeleting
-    ) {
+    if (!editingProgram || !deleteAcknowledged || editingProgram.hasProjects || isDeleting) {
       return;
     }
 
@@ -175,9 +162,7 @@ export default function ProgramsClient({
             href="/protected/admin"
             className="mb-3 inline-block text-sm text-grass hover:underline"
           ></Link>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Programs
-          </h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Programs</h1>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-grey-mid bg-gallifrey shadow-sm">
@@ -199,18 +184,14 @@ export default function ProgramsClient({
               <tbody className="divide-y divide-slate-200">
                 {initialPrograms.map((program) => (
                   <tr key={program.id}>
-                    <td className="px-5 py-5 text-sm font-medium sm:px-6">
-                      {program.name}
-                    </td>
+                    <td className="px-5 py-5 text-sm font-medium sm:px-6">{program.name}</td>
                     <td className="px-5 py-3 sm:px-6">
                       <p
                         className={
-                          program.managers.length === 0
-                            ? "text-slate-400"
-                            : "text-sm font-medium"
+                          program.managers.length === 0 ? "text-slate-400" : "text-sm font-medium"
                         }
                       >
-                        {program.managers[0]?.email || "—"}
+                        {program.managers.map((manager) => manager.email).join(", ") || "—"}
                       </p>
                     </td>
                     <td className="px-5 py-3 text-center sm:px-6">
@@ -272,9 +253,7 @@ export default function ProgramsClient({
                 id="create-program-title"
                 className="text-xl font-medium underline decoration-black/30 underline-offset-8"
               >
-                {editingProgram === null
-                  ? "Create New Program"
-                  : "Edit Program"}
+                {editingProgram === null ? "Create New Program" : "Edit Program"}
               </h2>
               <button
                 type="button"
@@ -288,10 +267,7 @@ export default function ProgramsClient({
 
             <form onSubmit={handleSaveProgram} className="space-y-6">
               <div>
-                <label
-                  htmlFor="program-name"
-                  className="mb-2 block text-base font-medium"
-                >
+                <label htmlFor="program-name" className="mb-2 block text-base font-medium">
                   Program Name
                 </label>
                 <div className="relative">
@@ -312,10 +288,7 @@ export default function ProgramsClient({
               </div>
 
               <div ref={managerMenuRef} className="relative">
-                <label
-                  id="program-manager-label"
-                  className="mb-2 block text-base font-medium"
-                >
+                <label id="program-manager-label" className="mb-2 block text-base font-medium">
                   Program Manager
                 </label>
                 <button
@@ -328,10 +301,7 @@ export default function ProgramsClient({
                   className="inline-flex min-h-11 items-center gap-3 rounded-xl border border-grey-mid bg-gallifrey px-3.5 text-sm font-semibold text-body shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
                 >
                   {selectedManager?.email || "SELECT MANAGER"}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-5 text-grey-ink"
-                  />
+                  <ChevronDown aria-hidden="true" className="size-5 text-grey-ink" />
                 </button>
                 {isManagerMenuOpen && (
                   <ul
@@ -344,11 +314,7 @@ export default function ProgramsClient({
                       availableManagers.map((manager) => {
                         const isSelected = selectedManagerId === manager.id;
                         return (
-                          <li
-                            key={manager.id}
-                            role="option"
-                            aria-selected={isSelected}
-                          >
+                          <li key={manager.id} role="option" aria-selected={isSelected}>
                             <button
                               type="button"
                               onClick={() => {
@@ -361,19 +327,14 @@ export default function ProgramsClient({
                             >
                               <span>{manager.email}</span>
                               {isSelected && (
-                                <Check
-                                  aria-hidden="true"
-                                  className="size-4 text-grass"
-                                />
+                                <Check aria-hidden="true" className="size-4 text-grass" />
                               )}
                             </button>
                           </li>
                         );
                       })
                     ) : (
-                      <li className="px-3 py-2 text-sm text-grey-ink">
-                        No users found.
-                      </li>
+                      <li className="px-3 py-2 text-sm text-grey-ink">No users found.</li>
                     )}
                   </ul>
                 )}
@@ -386,11 +347,7 @@ export default function ProgramsClient({
               )}
 
               <div
-                className={
-                  editingProgram === null
-                    ? ""
-                    : "flex items-center justify-between gap-4"
-                }
+                className={editingProgram === null ? "" : "flex items-center justify-between gap-4"}
               >
                 <button
                   type="submit"
@@ -475,14 +432,12 @@ export default function ProgramsClient({
               <input
                 type="checkbox"
                 checked={deleteAcknowledged}
-                onChange={(event) =>
-                  setDeleteAcknowledged(event.target.checked)
-                }
+                onChange={(event) => setDeleteAcknowledged(event.target.checked)}
                 className="mt-1 size-5 shrink-0 accent-red-600"
               />
               <span>
-                I understand that this program and its associated data will be
-                cleared from the system.
+                I understand that this program and its associated data will be cleared from the
+                system.
               </span>
             </label>
 

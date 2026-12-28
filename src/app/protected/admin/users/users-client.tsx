@@ -1,24 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  LoaderCircle,
-  Plus,
-  RotateCw,
-  Trash2,
-  X,
-} from "lucide-react";
-import { roles, type AdminUser, type Role } from "../types";
-import { resendInvite, setRoles } from "./actions";
+import { Check, ChevronDown, LoaderCircle, Plus, RotateCw, Trash2, X } from "lucide-react";
+import { isEducareEmail, roles, type AdminUser, type Result, type Role } from "../types";
+import { inviteUser, removeUser, resendInvite, restoreUser, setRoles } from "./actions";
 
 type UserStatus = "Invite Pending" | "Active" | "Removed";
-type UserTab = Exclude<UserStatus, "Removed">;
-const userTabs: UserTab[] = ["Active", "Invite Pending"];
-const userTabId = (tab: UserTab) =>
-  `users-tab-${tab === "Active" ? "active" : "pending"}`;
+const userTabs: UserStatus[] = ["Active", "Invite Pending", "Removed"];
+const userTabLabels: Record<UserStatus, string> = {
+  Active: "Active Users",
+  "Invite Pending": "Pending Invites",
+  Removed: "Removed",
+};
+const emptyTabLabels: Record<UserStatus, string> = {
+  Active: "No active users.",
+  "Invite Pending": "No pending invites.",
+  Removed: "No removed users.",
+};
+const userTabId = (tab: UserStatus) => `users-tab-${tab.toLowerCase().replace(" ", "-")}`;
 const userStatusLabels: Record<AdminUser["status"], UserStatus> = {
   active: "Active",
   invite_pending: "Invite Pending",
@@ -35,8 +36,6 @@ type OpenMenu = "roles" | null;
 
 const maxUserNameLength = 100;
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const isAllowedEduCareEmail = (email: string) =>
-  /^[A-Za-z0-9._%+-]+@e-ducare\.org$/.test(email.trim());
 const normalizeUserName = (name: string) => name.trim().toLowerCase();
 const availableRoles = roles;
 const roleDescriptions: Record<Role, string> = {
@@ -47,22 +46,18 @@ const sameRoles = (left: Role[], right: Role[]) =>
   left.length === right.length && left.every((role) => right.includes(role));
 
 export default function AdminUsersClient({
-  id,
+  currentUserId,
   initialUsers,
 }: {
-  id: string;
+  currentUserId: string;
   initialUsers: AdminUser[];
 }) {
-  const adminPath = `/protected/projects/${encodeURIComponent(id)}/admin`;
-  const [users, setUsers] = useState<User[]>(() =>
-    initialUsers.map((user) => ({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      roles: user.roles,
-      status: userStatusLabels[user.status],
-    })),
-  );
+  const router = useRouter();
+  // Not kept in state: after an action the server sends fresh props.
+  const users: User[] = initialUsers.map((user) => ({
+    ...user,
+    status: userStatusLabels[user.status],
+  }));
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
@@ -70,18 +65,17 @@ export default function AdminUsersClient({
   const [newEmail, setNewEmail] = useState("");
   const [selectedRoles, setSelectedRoles] = useState<Role[]>([]);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [selectedTab, setSelectedTab] = useState<UserTab>("Active");
-  const [draftRolesByUserId, setDraftRolesByUserId] = useState<
-    Record<string, Role[]>
-  >({});
-  const [openUserRoleMenuId, setOpenUserRoleMenuId] = useState<string | null>(
-    null,
-  );
+  const [selectedTab, setSelectedTab] = useState<UserStatus>("Active");
+  const [draftRolesByUserId, setDraftRolesByUserId] = useState<Record<string, Role[]>>({});
+  const [openUserRoleMenuId, setOpenUserRoleMenuId] = useState<string | null>(null);
   const [isSavingRoleChanges, setIsSavingRoleChanges] = useState(false);
   const [roleSaveError, setRoleSaveError] = useState<string | null>(null);
-  const [inviteStatuses, setInviteStatuses] = useState<
-    Record<string, "sending" | "sent">
-  >({});
+  const [inviteStatuses, setInviteStatuses] = useState<Record<string, "sending" | "sent">>({});
+  const [isInviting, setIsInviting] = useState(false);
+  const [addUserError, setAddUserError] = useState<string | null>(null);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [restoringUserId, setRestoringUserId] = useState<string | null>(null);
   const [inviteErrors, setInviteErrors] = useState<Record<string, string>>({});
   const rolesMenuRef = useRef<HTMLDivElement>(null);
   const userRolesMenuRef = useRef<HTMLDivElement>(null);
@@ -89,27 +83,21 @@ export default function AdminUsersClient({
   const changedUsers = users.filter((user) => {
     const draftRoles = draftRolesByUserId[user.id];
     return (
-      user.status === "Active" &&
-      draftRoles !== undefined &&
-      !sameRoles(user.roles, draftRoles)
+      user.status === "Active" && draftRoles !== undefined && !sameRoles(user.roles, draftRoles)
     );
   });
   const emailAlreadyExists = Boolean(
-    newEmail &&
-    users.some(
-      (user) => normalizeEmail(user.email) === normalizeEmail(newEmail),
-    ),
+    newEmail && users.some((user) => normalizeEmail(user.email) === normalizeEmail(newEmail)),
   );
-  const newEmailIsInvalid =
-    newEmail.includes("@") && !isAllowedEduCareEmail(newEmail);
+  const newEmailIsInvalid = newEmail.includes("@") && !isEducareEmail(newEmail);
   const userNameAlreadyExists = Boolean(
     userName.trim() &&
-    users.some(
-      (user) => normalizeUserName(user.name) === normalizeUserName(userName),
-    ),
+    users.some((user) => normalizeUserName(user.name) === normalizeUserName(userName)),
   );
   const removableSelectedUserIds = selectedUserIds.filter((userId) =>
-    users.some((user) => user.id === userId && !user.roles.includes("admin")),
+    users.some(
+      (user) => user.id === userId && user.id !== currentUserId && user.status !== "Removed",
+    ),
   );
 
   useEffect(() => {
@@ -141,10 +129,7 @@ export default function AdminUsersClient({
 
     function handleOutsideClick(event: PointerEvent) {
       const target = event.target;
-      if (
-        target instanceof Node &&
-        !userRolesMenuRef.current?.contains(target)
-      ) {
+      if (target instanceof Node && !userRolesMenuRef.current?.contains(target)) {
         setOpenUserRoleMenuId(null);
       }
     }
@@ -179,7 +164,7 @@ export default function AdminUsersClient({
     setIsSavingRoleChanges(true);
     setRoleSaveError(null);
 
-    const savedChanges: { userId: string; roles: Role[] }[] = [];
+    const savedUserIds: string[] = [];
     const errors: string[] = [];
     for (const user of changedUsers) {
       const nextRoles = draftRolesByUserId[user.id];
@@ -188,35 +173,26 @@ export default function AdminUsersClient({
       try {
         const result = await setRoles(user.id, nextRoles);
         if (result.ok) {
-          savedChanges.push({ userId: user.id, roles: nextRoles });
+          savedUserIds.push(user.id);
         } else {
           errors.push(`${user.name}: ${result.error}`);
         }
       } catch (error) {
         errors.push(
           `${user.name}: ${
-            error instanceof Error
-              ? error.message
-              : "Unable to save role changes."
+            error instanceof Error ? error.message : "Unable to save role changes."
           }`,
         );
       }
     }
 
-    if (savedChanges.length > 0) {
-      setUsers((currentUsers) =>
-        currentUsers.map((user) => {
-          const saved = savedChanges.find(
-            (change) => change.userId === user.id,
-          );
-          return saved ? { ...user, roles: saved.roles } : user;
-        }),
-      );
+    if (savedUserIds.length > 0) {
       setDraftRolesByUserId((currentDrafts) => {
         const remainingDrafts = { ...currentDrafts };
-        for (const saved of savedChanges) delete remainingDrafts[saved.userId];
+        for (const userId of savedUserIds) delete remainingDrafts[userId];
         return remainingDrafts;
       });
+      router.refresh();
     }
 
     if (errors.length > 0) setRoleSaveError(errors.join(" "));
@@ -261,19 +237,12 @@ export default function AdminUsersClient({
       });
       setInviteErrors((currentErrors) => ({
         ...currentErrors,
-        [userId]:
-          error instanceof Error ? error.message : "Unable to resend invite.",
+        [userId]: error instanceof Error ? error.message : "Unable to resend invite.",
       }));
     }
   }
 
   function toggleUserSelection(userId: string) {
-    if (
-      users.some((user) => user.id === userId && user.roles.includes("admin"))
-    ) {
-      return;
-    }
-
     setSelectedUserIds((currentIds) =>
       currentIds.includes(userId)
         ? currentIds.filter((currentId) => currentId !== userId)
@@ -281,22 +250,44 @@ export default function AdminUsersClient({
     );
   }
 
-  function deleteSelectedUsers() {
-    setUsers((currentUsers) =>
-      currentUsers.filter(
-        (user) =>
-          user.roles.includes("admin") ||
-          !removableSelectedUserIds.includes(user.id),
-      ),
-    );
+  async function removeSelectedUsers() {
+    setIsRemoving(true);
+    setRemoveError(null);
+
+    const errors: string[] = [];
+    for (const userId of removableSelectedUserIds) {
+      const name = users.find((user) => user.id === userId)?.name;
+      const result = await removeUser(userId).catch((): Result => ({
+        ok: false,
+        error: "Unable to remove this user.",
+      }));
+      if (!result.ok) errors.push(`${name}: ${result.error}`);
+    }
+
+    if (errors.length > 0) setRemoveError(errors.join(" "));
     setSelectedUserIds([]);
     setIsDeleteConfirmOpen(false);
+    setIsRemoving(false);
+    router.refresh();
+  }
+
+  async function handleRestoreUser(user: User) {
+    setRestoringUserId(user.id);
+    setRemoveError(null);
+    const result = await restoreUser(user.id).catch((): Result => ({
+      ok: false,
+      error: "Unable to restore this user.",
+    }));
+    if (!result.ok) setRemoveError(`${user.name}: ${result.error}`);
+    setRestoringUserId(null);
+    router.refresh();
   }
 
   function openAddUserDialog() {
     setUserName("");
     setNewEmail("");
     setSelectedRoles([]);
+    setAddUserError(null);
     setOpenMenu(null);
     setIsAddUserOpen(true);
   }
@@ -306,35 +297,31 @@ export default function AdminUsersClient({
     setOpenMenu(null);
   }
 
-  function saveUser(event: React.FormEvent<HTMLFormElement>) {
+  async function saveUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isInviting) return;
     const email = newEmail.trim();
     if (!email) return;
-    if (!isAllowedEduCareEmail(email)) return;
+    if (!isEducareEmail(email)) return;
     if (!userName.trim()) return;
-    if (
-      users.some(
-        (user) => normalizeUserName(user.name) === normalizeUserName(userName),
-      )
-    ) {
+    if (users.some((user) => normalizeUserName(user.name) === normalizeUserName(userName))) {
       return;
     }
-    if (
-      users.some((user) => normalizeEmail(user.email) === normalizeEmail(email))
-    ) {
+    if (users.some((user) => normalizeEmail(user.email) === normalizeEmail(email))) {
       return;
     }
 
-    setUsers((currentUsers) => [
-      ...currentUsers,
-      {
-        id: crypto.randomUUID(),
-        email,
-        name: userName.trim(),
-        roles: selectedRoles,
-        status: "Invite Pending",
-      },
-    ]);
+    setIsInviting(true);
+    setAddUserError(null);
+    const result = await inviteUser({ name: userName, email, roles: selectedRoles }).catch(
+      (): Result => ({ ok: false, error: "Unable to add this user." }),
+    );
+    setIsInviting(false);
+    router.refresh();
+    if (!result.ok) {
+      setAddUserError(result.error);
+      return;
+    }
 
     setSelectedTab("Invite Pending");
     closeUserDialog();
@@ -353,12 +340,10 @@ export default function AdminUsersClient({
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
         <div className="mb-9 text-center sm:mb-12">
           <Link
-            href={adminPath}
+            href="/protected/admin"
             className="mb-3 inline-block text-sm text-grass hover:underline"
           ></Link>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Users
-          </h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Users</h1>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-grey-mid bg-gallifrey shadow-sm">
@@ -386,8 +371,7 @@ export default function AdminUsersClient({
                     if (event.key === "ArrowRight") {
                       nextIndex = (currentIndex + 1) % userTabs.length;
                     } else if (event.key === "ArrowLeft") {
-                      nextIndex =
-                        (currentIndex - 1 + userTabs.length) % userTabs.length;
+                      nextIndex = (currentIndex - 1 + userTabs.length) % userTabs.length;
                     } else if (event.key === "Home") {
                       nextIndex = 0;
                     } else if (event.key === "End") {
@@ -408,12 +392,10 @@ export default function AdminUsersClient({
                       : "border-transparent text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  {tab === "Active" ? "Active Users" : "Pending Invites"}
+                  {userTabLabels[tab]}
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      isSelected
-                        ? "bg-cucumber text-grass"
-                        : "bg-grey-light text-grey-ink"
+                      isSelected ? "bg-cucumber text-grass" : "bg-grey-light text-grey-ink"
                     }`}
                   >
                     {count}
@@ -446,7 +428,7 @@ export default function AdminUsersClient({
                     </th>
                   )}
                   <th scope="col" className="px-5 py-5 text-center sm:px-6">
-                    REMOVE USER
+                    {selectedTab === "Removed" ? "RESTORE USER" : "REMOVE USER"}
                   </th>
                 </tr>
               </thead>
@@ -460,7 +442,7 @@ export default function AdminUsersClient({
                       {user.email}
                     </td>
                     <td className="px-5 py-5 sm:px-6">
-                      {user.status === "Invite Pending" ? (
+                      {user.status !== "Active" ? (
                         <div className="flex flex-col items-start gap-1.5">
                           {user.roles.map((role) => (
                             <span
@@ -471,18 +453,12 @@ export default function AdminUsersClient({
                             </span>
                           ))}
                           {user.roles.length === 0 && (
-                            <span className="text-sm text-slate-400">
-                              No roles
-                            </span>
+                            <span className="text-sm text-slate-400">No roles</span>
                           )}
                         </div>
                       ) : (
                         <div
-                          ref={
-                            openUserRoleMenuId === user.id
-                              ? userRolesMenuRef
-                              : undefined
-                          }
+                          ref={openUserRoleMenuId === user.id ? userRolesMenuRef : undefined}
                           className="relative"
                         >
                           <button
@@ -492,34 +468,24 @@ export default function AdminUsersClient({
                             aria-expanded={openUserRoleMenuId === user.id}
                             disabled={isSavingRoleChanges}
                             onClick={() =>
-                              setOpenUserRoleMenuId(
-                                openUserRoleMenuId === user.id ? null : user.id,
-                              )
+                              setOpenUserRoleMenuId(openUserRoleMenuId === user.id ? null : user.id)
                             }
                             className="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
                           >
                             <span className="flex flex-col items-start gap-1.5">
-                              {(draftRolesByUserId[user.id] ?? user.roles).map(
-                                (role) => (
-                                  <span
-                                    key={role}
-                                    className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-700"
-                                  >
-                                    {role}
-                                  </span>
-                                ),
-                              )}
-                              {(draftRolesByUserId[user.id] ?? user.roles)
-                                .length === 0 && (
-                                <span className="text-sm text-slate-400">
-                                  No roles
+                              {(draftRolesByUserId[user.id] ?? user.roles).map((role) => (
+                                <span
+                                  key={role}
+                                  className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-700"
+                                >
+                                  {role}
                                 </span>
+                              ))}
+                              {(draftRolesByUserId[user.id] ?? user.roles).length === 0 && (
+                                <span className="text-sm text-slate-400">No roles</span>
                               )}
                             </span>
-                            <ChevronDown
-                              aria-hidden="true"
-                              className="size-4 text-slate-500"
-                            />
+                            <ChevronDown aria-hidden="true" className="size-4 text-slate-500" />
                           </button>
                           {openUserRoleMenuId === user.id && (
                             <div
@@ -528,8 +494,7 @@ export default function AdminUsersClient({
                               role="group"
                             >
                               {availableRoles.map((role) => {
-                                const draftRoles =
-                                  draftRolesByUserId[user.id] ?? user.roles;
+                                const draftRoles = draftRolesByUserId[user.id] ?? user.roles;
                                 const isSelected = draftRoles.includes(role);
                                 return (
                                   <button
@@ -537,25 +502,23 @@ export default function AdminUsersClient({
                                     type="button"
                                     role="checkbox"
                                     aria-checked={isSelected}
-                                    disabled={isSavingRoleChanges}
+                                    disabled={
+                                      isSavingRoleChanges ||
+                                      (user.id === currentUserId && role === "admin")
+                                    }
                                     onClick={() =>
                                       updateDraftRoles(
                                         user.id,
                                         isSelected
-                                          ? draftRoles.filter(
-                                              (item) => item !== role,
-                                            )
+                                          ? draftRoles.filter((item) => item !== role)
                                           : [...draftRoles, role],
                                       )
                                     }
-                                    className="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-grey-light focus-visible:outline-2 focus-visible:outline-grass-mid"
+                                    className="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-grey-light focus-visible:outline-2 focus-visible:outline-grass-mid disabled:cursor-not-allowed disabled:opacity-60"
                                   >
                                     <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-slate-300">
                                       {isSelected && (
-                                        <Check
-                                          aria-hidden="true"
-                                          className="size-3.5 text-grass"
-                                        />
+                                        <Check aria-hidden="true" className="size-3.5 text-grass" />
                                       )}
                                     </span>
                                     <span>
@@ -585,10 +548,7 @@ export default function AdminUsersClient({
                             className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-grass transition-colors hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid disabled:cursor-wait disabled:opacity-70"
                           >
                             {inviteStatuses[user.id] === "sending" ? (
-                              <LoaderCircle
-                                aria-hidden="true"
-                                className="size-4 animate-spin"
-                              />
+                              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
                             ) : inviteStatuses[user.id] === "sent" ? (
                               <Check aria-hidden="true" className="size-4" />
                             ) : (
@@ -609,47 +569,52 @@ export default function AdminUsersClient({
                       </td>
                     )}
                     <td className="px-5 py-5 text-center sm:px-6">
-                      <label
-                        title={
-                          user.roles.includes("admin")
-                            ? "Cannot delete User's with Admin Role"
-                            : undefined
-                        }
-                        className={`inline-flex size-10 items-center justify-center gap-1 rounded-lg transition-colors ${
-                          user.roles.includes("admin")
-                            ? "cursor-not-allowed"
-                            : "cursor-pointer hover:bg-slate-100"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          aria-label={
-                            user.roles.includes("admin")
-                              ? `${user.name} cannot be removed because they are an admin`
-                              : `Select ${user.name} for removal`
+                      {user.status === "Removed" ? (
+                        <button
+                          type="button"
+                          disabled={restoringUserId !== null}
+                          onClick={() => handleRestoreUser(user)}
+                          className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold text-grass transition-colors hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid disabled:cursor-wait disabled:opacity-70"
+                        >
+                          {restoringUserId === user.id ? "Restoring..." : "Restore"}
+                        </button>
+                      ) : (
+                        <label
+                          title={
+                            user.id === currentUserId ? "You can't remove yourself" : undefined
                           }
-                          disabled={user.roles.includes("admin")}
-                          checked={removableSelectedUserIds.includes(user.id)}
-                          onChange={() => toggleUserSelection(user.id)}
-                          className="peer sr-only"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`relative grid size-5 place-items-center rounded border text-gallifrey transition-colors peer-checked:border-grass peer-checked:bg-grass peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-grass-mid ${
-                            !user.roles.includes("admin")
-                              ? "border border-slate-400 bg-slate-200 before:bg-slate-400"
-                              : "border-grey-mid bg-gallifrey"
+                          className={`inline-flex size-10 items-center justify-center gap-1 rounded-lg transition-colors ${
+                            user.id === currentUserId
+                              ? "cursor-not-allowed"
+                              : "cursor-pointer hover:bg-slate-100"
                           }`}
                         >
-                          {removableSelectedUserIds.includes(user.id) && (
-                            <Check
-                              aria-hidden="true"
-                              className="size-3.5"
-                              strokeWidth={3}
-                            />
-                          )}
-                        </span>
-                      </label>
+                          <input
+                            type="checkbox"
+                            aria-label={
+                              user.id === currentUserId
+                                ? "You can't remove yourself"
+                                : `Select ${user.name} for removal`
+                            }
+                            disabled={user.id === currentUserId}
+                            checked={removableSelectedUserIds.includes(user.id)}
+                            onChange={() => toggleUserSelection(user.id)}
+                            className="peer sr-only"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={`relative grid size-5 place-items-center rounded border text-gallifrey transition-colors peer-checked:border-grass peer-checked:bg-grass peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-grass-mid ${
+                              user.id !== currentUserId
+                                ? "border border-slate-400 bg-slate-200 before:bg-slate-400"
+                                : "border-grey-mid bg-gallifrey"
+                            }`}
+                          >
+                            {removableSelectedUserIds.includes(user.id) && (
+                              <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
+                            )}
+                          </span>
+                        </label>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -659,9 +624,7 @@ export default function AdminUsersClient({
                       colSpan={selectedTab === "Invite Pending" ? 5 : 4}
                       className="px-5 py-10 text-center text-sm text-grey-ink sm:px-6"
                     >
-                      {selectedTab === "Active"
-                        ? "No active users."
-                        : "No pending invites."}
+                      {emptyTabLabels[selectedTab]}
                     </td>
                   </tr>
                 )}
@@ -674,9 +637,7 @@ export default function AdminUsersClient({
           {(selectedTab === "Active" || changedUsers.length > 0) && (
             <button
               type="button"
-              onClick={
-                changedUsers.length > 0 ? saveRoleChanges : openAddUserDialog
-              }
+              onClick={changedUsers.length > 0 ? saveRoleChanges : openAddUserDialog}
               disabled={isSavingRoleChanges}
               className="inline-flex min-h-12 items-center gap-3 rounded-xl border border-grey-mid bg-gallifrey px-5 py-3 font-semibold text-body shadow-sm transition hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
             >
@@ -708,8 +669,8 @@ export default function AdminUsersClient({
             )}
             <button
               type="button"
-              aria-label={`Delete ${removableSelectedUserIds.length} selected users`}
-              title="Delete selected users"
+              aria-label={`Remove ${removableSelectedUserIds.length} selected users`}
+              title="Remove selected users"
               disabled={removableSelectedUserIds.length === 0}
               onClick={() => setIsDeleteConfirmOpen(true)}
               className="grid size-12 place-items-center rounded-xl border border-red-200 bg-white text-red-700 shadow-sm transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-40"
@@ -721,6 +682,11 @@ export default function AdminUsersClient({
         {roleSaveError && (
           <p role="alert" className="mt-3 text-sm text-red-700">
             {roleSaveError}
+          </p>
+        )}
+        {removeError && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {removeError}
           </p>
         )}
       </div>
@@ -759,10 +725,7 @@ export default function AdminUsersClient({
 
             <form onSubmit={saveUser} className="space-y-6">
               <div>
-                <label
-                  htmlFor="user-name"
-                  className="mb-2 block text-base font-medium"
-                >
+                <label htmlFor="user-name" className="mb-2 block text-base font-medium">
                   User Name
                 </label>
                 <div className="relative">
@@ -791,10 +754,7 @@ export default function AdminUsersClient({
               </div>
 
               <div>
-                <label
-                  htmlFor="user-email"
-                  className="mb-2 block text-base font-medium"
-                >
+                <label htmlFor="user-email" className="mb-2 block text-base font-medium">
                   User email
                 </label>
                 <input
@@ -807,9 +767,7 @@ export default function AdminUsersClient({
                   value={newEmail}
                   onChange={(event) => setNewEmail(event.target.value)}
                   aria-invalid={newEmailIsInvalid}
-                  aria-describedby={
-                    newEmailIsInvalid ? "user-email-domain-error" : undefined
-                  }
+                  aria-describedby={newEmailIsInvalid ? "user-email-domain-error" : undefined}
                   placeholder="name@e-ducare.org"
                   className="min-h-13 w-full rounded-xl border border-grey-mid bg-gallifrey px-3.5 text-sm text-body shadow-sm placeholder:text-grey-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
                 />
@@ -830,10 +788,7 @@ export default function AdminUsersClient({
               </div>
 
               <div ref={rolesMenuRef} className="relative">
-                <label
-                  id="user-roles-label"
-                  className="mb-2 block text-base font-medium"
-                >
+                <label id="user-roles-label" className="mb-2 block text-base font-medium">
                   Roles
                 </label>
                 <div
@@ -841,9 +796,7 @@ export default function AdminUsersClient({
                   aria-haspopup="listbox"
                   aria-expanded={openMenu === "roles"}
                   className="flex min-h-13 w-full cursor-pointer items-center gap-2 rounded-xl border border-grey-mid bg-gallifrey px-3 py-2 text-body shadow-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-grass-mid"
-                  onClick={() =>
-                    setOpenMenu(openMenu === "roles" ? null : "roles")
-                  }
+                  onClick={() => setOpenMenu(openMenu === "roles" ? null : "roles")}
                   onKeyDown={(event) => {
                     if (
                       event.target === event.currentTarget &&
@@ -877,9 +830,7 @@ export default function AdminUsersClient({
                       </span>
                     ))}
                     {selectedRoles.length === 0 && (
-                      <span className="text-sm text-slate-400">
-                        Select roles
-                      </span>
+                      <span className="text-sm text-slate-400">Select roles</span>
                     )}
                   </div>
                   <button
@@ -893,9 +844,7 @@ export default function AdminUsersClient({
                     <ChevronDown aria-hidden="true" className="size-5" />
                   </button>
                 </div>
-                <p className="mt-2 text-sm text-slate-500">
-                  Select one or more roles.
-                </p>
+                <p className="mt-2 text-sm text-slate-500">Select one or more roles.</p>
                 {openMenu === "roles" && (
                   <ul
                     aria-labelledby="user-roles-label"
@@ -914,16 +863,11 @@ export default function AdminUsersClient({
                           >
                             <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-slate-300">
                               {isSelected && (
-                                <Check
-                                  aria-hidden="true"
-                                  className="size-3.5 text-grass"
-                                />
+                                <Check aria-hidden="true" className="size-3.5 text-grass" />
                               )}
                             </span>
                             <span>
-                              <span className="block text-sm font-medium">
-                                {role}
-                              </span>
+                              <span className="block text-sm font-medium">{role}</span>
                               <span className="block text-xs leading-5 text-slate-500">
                                 {roleDescriptions[role]}
                               </span>
@@ -936,18 +880,25 @@ export default function AdminUsersClient({
                 )}
               </div>
 
+              {addUserError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {addUserError}
+                </p>
+              )}
+
               <button
                 type="submit"
                 disabled={
+                  isInviting ||
                   !newEmail.trim() ||
                   !userName.trim() ||
                   userNameAlreadyExists ||
                   emailAlreadyExists ||
-                  !isAllowedEduCareEmail(newEmail)
+                  !isEducareEmail(newEmail)
                 }
                 className="min-h-11 w-full rounded-lg bg-grass px-5 py-3 text-sm font-semibold text-gallifrey transition hover:bg-grass-dark disabled:cursor-not-allowed disabled:opacity-45 sm:w-1/2"
               >
-                ADD USER
+                {isInviting ? "ADDING..." : "ADD USER"}
               </button>
             </form>
           </section>
@@ -971,14 +922,11 @@ export default function AdminUsersClient({
             role="alertdialog"
           >
             <h2 id="delete-users-title" className="text-xl font-semibold">
-              Delete users?
+              Remove users?
             </h2>
-            <p
-              id="delete-users-description"
-              className="mt-3 text-sm leading-6 text-slate-600"
-            >
-              Do you wish to proceed and delete{" "}
-              {removableSelectedUserIds.length} users?
+            <p id="delete-users-description" className="mt-3 text-sm leading-6 text-slate-600">
+              {removableSelectedUserIds.length} selected. They will be signed out and can&apos;t log
+              in until you restore them.
             </p>
             <div className="mt-7 flex justify-end gap-3">
               <button
@@ -990,10 +938,11 @@ export default function AdminUsersClient({
               </button>
               <button
                 type="button"
-                onClick={deleteSelectedUsers}
+                onClick={removeSelectedUsers}
+                disabled={isRemoving}
                 className="min-h-10 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white transition hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
               >
-                Yes
+                {isRemoving ? "Removing..." : "Yes"}
               </button>
             </div>
           </section>
