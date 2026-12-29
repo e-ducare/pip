@@ -1,8 +1,12 @@
 // The contract between the admin pages and their server code. The pages render
 // these types and call the actions in users/actions.ts and programs/actions.ts.
 
-export const roles = ["admin", "board"] as const;
-export type Role = (typeof roles)[number];
+import type { Role } from "@/lib/roles";
+
+export { roles, type Role } from "@/lib/roles";
+
+export const isEducareEmail = (email: string) =>
+  /^[a-z0-9._%+-]+@e-ducare\.org$/i.test(email.trim());
 
 // Derived, not stored: removed users are banned, pending users never set a password.
 export type UserStatus = "active" | "invite_pending" | "removed";

@@ -405,14 +405,30 @@ export function SponsorshipForm({
               {/* Column header row */}
               <tr>
                 <th className={cn(thBase, "w-10 min-w-10 bg-grey-light text-center")}>#</th>
-                <th className={cn(thBase, "w-36 min-w-36 bg-grey-light")}>First Name</th>
-                <th className={cn(thBase, "w-36 min-w-36 bg-grey-light")}>Surname</th>
-                <th className={cn(thBase, "min-w-44")}>Name of School</th>
-                <th className={cn(thBase, "min-w-20")}>Age</th>
-                <th className={cn(thBase, "min-w-40")}>Grade</th>
-                <th className={cn(thBase, "min-w-36")}>Going to next grade</th>
-                <th className={cn(thBase, "min-w-24")}>Siblings Total</th>
-                <th className={cn(thBase, "min-w-24")}>Siblings at Canaan</th>
+                <th className={cn(thBase, "w-36 min-w-36 bg-grey-light")}>
+                  First Name <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "w-36 min-w-36 bg-grey-light")}>
+                  Surname <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "min-w-44")}>
+                  Name of School <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "min-w-20")}>
+                  Age <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "min-w-28")}>
+                  Grade <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "min-w-36")}>
+                  Going to next grade <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "min-w-24")}>
+                  Siblings Total <span className="text-grass">*</span>
+                </th>
+                <th className={cn(thBase, "min-w-24")}>
+                  Siblings at Canaan <span className="text-grass">*</span>
+                </th>
                 <th className={cn(thBase, "min-w-28 text-center")}>Boarding</th>
                 {COST_COLUMNS.map((col) => (
                   <th key={col.key} className={cn(thBase, col.width)}>
@@ -496,8 +512,11 @@ export function SponsorshipForm({
                     <td className={tdCell}>
                       <input
                         aria-label={`Row ${index + 1} grade`}
-                        className={cellInput}
-                        placeholder="e.g. Grade 5, 3rd year"
+                        className={cn(cellInput, "tabular-nums")}
+                        type="number"
+                        min="0"
+                        step="1"
+                        placeholder="e.g. 5"
                         value={student.grade}
                         onChange={(event) =>
                           updateStudent(student.id, { grade: event.target.value })

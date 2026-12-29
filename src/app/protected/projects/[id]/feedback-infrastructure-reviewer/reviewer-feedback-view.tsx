@@ -152,7 +152,9 @@ export function ReviewerFeedbackView({
     setError("");
     setSaving(true);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/review`, {
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/infrastructure-review`,
+        {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "save_and_exit", decisions }),
@@ -182,7 +184,9 @@ export function ReviewerFeedbackView({
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/review`, {
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/infrastructure-review`,
+        {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decisions }),

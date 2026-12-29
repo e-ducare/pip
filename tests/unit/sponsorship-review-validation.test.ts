@@ -142,7 +142,7 @@ describe("validateSponsorshipRevision", () => {
             surname: "One",
             schoolName: "School A",
             age: "12",
-            grade: "Grade 6",
+            grade: "6",
             nextGradeDate: "2028-01-15",
             siblingsTotal: "2",
             siblingsAtCanaan: "1",

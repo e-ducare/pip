@@ -58,7 +58,7 @@ describe("validateSponsorshipSubmission", () => {
     });
   });
 
-  it("defaults empty cost cells to 0.00 and accepts text grades", () => {
+  it("defaults empty cost cells to 0.00 and enforces integer grade", () => {
     const result = validateSponsorshipSubmission(
       {
         programId: VALID_PROGRAM_ID,
@@ -71,7 +71,7 @@ describe("validateSponsorshipSubmission", () => {
             surname: "Sample",
             schoolName: "Primary School",
             age: "12",
-            grade: "Clinical Officer 2nd year",
+            grade: "5",
             nextGradeDate: "2028-01-15",
             siblingsTotal: "3",
             siblingsAtCanaan: "1",
@@ -100,11 +100,34 @@ describe("validateSponsorshipSubmission", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.students).toHaveLength(1);
-    expect(result.data.students[0].grade).toBe("Clinical Officer 2nd year");
+    expect(result.data.students[0].grade).toBe("5");
     expect(result.data.students[0].isBoarding).toBe(true);
     expect(result.data.students[0].costSchoolFee).toBe("150000.00");
     expect(result.data.students[0].costUniformClothes).toBe("0.00");
     expect(result.data.students[0].costOther).toBe("0.00");
+
+    const textGrade = validateSponsorshipSubmission(
+      {
+        programId: VALID_PROGRAM_ID,
+        title: "Annual Sponsorship Request",
+        projectDurationMonths: "12",
+        students: [{ firstname: "Student A", grade: "3rd year" }],
+      },
+      "in_progress",
+    );
+    expect(textGrade.ok).toBe(false);
+  });
+
+  it("enforces mandatory student fields on submit while keeping them optional on Save & Exit", () => {
+    const partialStudent = {
+      programId: VALID_PROGRAM_ID,
+      title: "Request",
+      projectDurationMonths: "12",
+      students: [{ firstname: "Student A" }],
+    };
+
+    expect(validateSponsorshipSubmission(partialStudent, "in_progress").ok).toBe(true);
+    expect(validateSponsorshipSubmission(partialStudent, "submitted").ok).toBe(false);
   });
 
   it("rejects past next-grade date on submit, allows invalid age bounds check", () => {

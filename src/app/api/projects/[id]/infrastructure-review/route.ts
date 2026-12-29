@@ -7,7 +7,7 @@ import {
   validateReviewSubmission,
   type ReviewFieldKey,
 } from "@/lib/project-validation";
-import { isAdminUser } from "@/lib/projects";
+import { isAdminUser } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -17,7 +17,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return Response.json({ ok: false, error: "Sign in to submit a review." }, { status: 401 });
   }
 
-  const admin = await isAdminUser(session.user);
+  const admin = isAdminUser(session.user);
   if (!admin) {
     return Response.json(
       { ok: false, error: "Only administrators can review project submissions." },
@@ -43,10 +43,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     const projectResult = await client.query<{
       id: string;
+      project_type: string;
       status: string;
       current_round: number;
     }>(
-      `select id, status, current_round
+      `select id, project_type, status, current_round
        from public.projects
        where id = $1
        for update`,
@@ -56,6 +57,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!project) {
       await client.query("ROLLBACK");
       return Response.json({ ok: false, error: "Project not found." }, { status: 404 });
+    }
+    if (project.project_type !== "infrastructure") {
+      await client.query("ROLLBACK");
+      return Response.json(
+        { ok: false, error: "This project is not an infrastructure request." },
+        { status: 400 },
+      );
     }
 
     if (project.status !== "submitted") {

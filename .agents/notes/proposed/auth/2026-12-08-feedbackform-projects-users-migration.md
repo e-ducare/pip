@@ -254,11 +254,11 @@ One row per reviewable field/section within a review round (10 keys per infrastr
 - Insert into `projects`, `infrastructure_requests`, `beneficiaries`, and `project_costs` inside a single SQL transaction, verifying the user manages `programId` (or is `admin`).
 - Return `{ ok: true, projectId }`.
 
-#### [NEW] `pip/src/app/api/projects/[id]/review/route.ts`
+#### [NEW] `pip/src/app/api/projects/[id]/infrastructure-review/route.ts`
 
 - `POST`: Verify reviewer role (`admin` for now, per prior decision). Validate that every `changes_requested` item has non-empty `feedback`. Preserve `is_locked = true` on items already approved in prior rounds. Save `project_reviews` + `project_review_items` and update `projects.status` (`'needs_revision'` or `'approved'`).
 
-#### [NEW] `pip/src/app/api/projects/[id]/revise/route.ts`
+#### [NEW] `pip/src/app/api/projects/[id]/infrastructure-revise/route.ts`
 
 - `PATCH`: Verify `session.user.id === project.created_by` and `project.status === 'needs_revision'`. Server-side allowlist updates **only** to fields marked `changes_requested` in the latest review round, replace `beneficiaries` / `project_costs` rows if flagged, increment `projects.current_round`, and reset `projects.status = 'submitted'`.
 

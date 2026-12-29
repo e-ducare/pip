@@ -181,7 +181,9 @@ export function ApplicantRevisionView({
     setError("");
     setSaving(true);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/revise`, {
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/infrastructure-revise`,
+        {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload("save_and_exit")),
@@ -225,7 +227,9 @@ export function ApplicantRevisionView({
 
     setSubmitting(true);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/revise`, {
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/infrastructure-revise`,
+        {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

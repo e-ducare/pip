@@ -47,10 +47,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const projectResult = await client.query<{
       id: string;
       created_by: string;
+      project_type: string;
       status: string;
       current_round: number;
     }>(
-      `select id, created_by, status, current_round
+      `select id, created_by, project_type, status, current_round
        from public.projects
        where id = $1
        for update`,
@@ -60,6 +61,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!project) {
       await client.query("ROLLBACK");
       return Response.json({ ok: false, error: "Project not found." }, { status: 404 });
+    }
+    if (project.project_type !== "infrastructure") {
+      await client.query("ROLLBACK");
+      return Response.json(
+        { ok: false, error: "This project is not an infrastructure request." },
+        { status: 400 },
+      );
     }
 
     if (session.user.id !== project.created_by) {

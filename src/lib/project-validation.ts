@@ -754,8 +754,6 @@ export function validateSponsorshipSubmission(
     const grade = readTrimmedString(row.grade);
     const rawNextGradeDate = readTrimmedString(row.nextGradeDate);
     const hasAnyCost = SPONSORSHIP_COST_KEYS.some((key) => !isEmptyScalar(row[key]));
-    const isBoarding =
-      row.isBoarding === true || row.isBoarding === "true" || row.isBoarding === "yes";
 
     const isBlankRow =
       !firstname &&
@@ -770,88 +768,9 @@ export function validateSponsorshipSubmission(
 
     if (isBlankRow) continue;
 
-    let age: number | null = null;
-    if (!isEmptyScalar(row.age)) {
-      const parsedAge = parseStrictInteger(row.age);
-      if (parsedAge === null || parsedAge <= 0 || parsedAge >= 116) {
-        return {
-          ok: false,
-          error: `Student row ${index + 1}: Age must be a whole number between 1 and 115.`,
-        };
-      }
-      age = parsedAge;
-    }
-
-    let nextGradeDate: string | null = null;
-    if (rawNextGradeDate) {
-      if (!isValidIsoDate(rawNextGradeDate)) {
-        return {
-          ok: false,
-          error: `Student row ${index + 1}: Enter a valid "Going to next grade" date.`,
-        };
-      }
-      if (mode === "submitted" && !isFutureIsoDate(rawNextGradeDate, options.todayIso)) {
-        return {
-          ok: false,
-          error: `Student row ${index + 1}: "Going to next grade" must be a future date.`,
-        };
-      }
-      nextGradeDate = rawNextGradeDate;
-    }
-
-    let siblingsTotal: number | null = null;
-    if (!isEmptyScalar(row.siblingsTotal)) {
-      const parsed = parseStrictInteger(row.siblingsTotal);
-      if (parsed === null || parsed < 0) {
-        return {
-          ok: false,
-          error: `Student row ${index + 1}: Siblings in Total must be a non-negative whole number.`,
-        };
-      }
-      siblingsTotal = parsed;
-    }
-
-    let siblingsAtCanaan: number | null = null;
-    if (!isEmptyScalar(row.siblingsAtCanaan)) {
-      const parsed = parseStrictInteger(row.siblingsAtCanaan);
-      if (parsed === null || parsed < 0) {
-        return {
-          ok: false,
-          error: `Student row ${index + 1}: Siblings at Canaan must be a non-negative whole number.`,
-        };
-      }
-      siblingsAtCanaan = parsed;
-    }
-
-    const costs = {} as Record<SponsorshipCostKey, string>;
-    for (const costKey of SPONSORSHIP_COST_KEYS) {
-      const rawCost = row[costKey];
-      if (isEmptyScalar(rawCost)) {
-        costs[costKey] = "0.00";
-        continue;
-      }
-      const parsedCost = parseNonNegativeDecimalResult(rawCost);
-      if (!parsedCost.ok) {
-        return {
-          ok: false,
-          error: `Student row ${index + 1}: "${SPONSORSHIP_COST_LABELS[costKey]}" ${parsedCost.reason}`,
-        };
-      }
-      costs[costKey] = parsedCost.value;
-    }
-
-    students.push({
-      firstname,
-      surname,
-      schoolName,
-      age,
-      grade,
-      nextGradeDate,
-      siblingsTotal,
-      siblingsAtCanaan,
-      isBoarding,
-      ...costs,
-    });
+    const parsed = parseSingleSponsorshipStudent(row, `Student row ${index + 1}`, mode, options);
+    if (!parsed.ok) return parsed;
+    students.push(parsed.data);
   }
 
   return {
@@ -1070,10 +989,16 @@ function parseSingleSponsorshipStudent(
   const firstname = readTrimmedString(row.firstname);
   const surname = readTrimmedString(row.surname);
   const schoolName = readTrimmedString(row.schoolName);
-  const grade = readTrimmedString(row.grade);
+  const rawGrade = row.grade;
   const rawNextGradeDate = readTrimmedString(row.nextGradeDate);
   const isBoarding =
     row.isBoarding === true || row.isBoarding === "true" || row.isBoarding === "yes";
+
+  if (mode === "submitted") {
+    if (!firstname) return { ok: false, error: `${label}: First Name is required.` };
+    if (!surname) return { ok: false, error: `${label}: Surname is required.` };
+    if (!schoolName) return { ok: false, error: `${label}: Name of School is required.` };
+  }
 
   let age: number | null = null;
   if (!isEmptyScalar(row.age)) {
@@ -1082,6 +1007,19 @@ function parseSingleSponsorshipStudent(
       return { ok: false, error: `${label}: Age must be a whole number between 1 and 115.` };
     }
     age = parsedAge;
+  } else if (mode === "submitted") {
+    return { ok: false, error: `${label}: Age is required.` };
+  }
+
+  let grade = "";
+  if (!isEmptyScalar(rawGrade)) {
+    const parsedGrade = parseStrictInteger(rawGrade);
+    if (parsedGrade === null || parsedGrade < 0) {
+      return { ok: false, error: `${label}: Grade must be a non-negative whole number.` };
+    }
+    grade = String(parsedGrade);
+  } else if (mode === "submitted") {
+    return { ok: false, error: `${label}: Grade is required.` };
   }
 
   let nextGradeDate: string | null = null;
@@ -1093,6 +1031,8 @@ function parseSingleSponsorshipStudent(
       return { ok: false, error: `${label}: "Going to next grade" must be a future date.` };
     }
     nextGradeDate = rawNextGradeDate;
+  } else if (mode === "submitted") {
+    return { ok: false, error: `${label}: "Going to next grade" date is required.` };
   }
 
   let siblingsTotal: number | null = null;
@@ -1105,6 +1045,8 @@ function parseSingleSponsorshipStudent(
       };
     }
     siblingsTotal = parsed;
+  } else if (mode === "submitted") {
+    return { ok: false, error: `${label}: Siblings in Total is required.` };
   }
 
   let siblingsAtCanaan: number | null = null;
@@ -1117,6 +1059,8 @@ function parseSingleSponsorshipStudent(
       };
     }
     siblingsAtCanaan = parsed;
+  } else if (mode === "submitted") {
+    return { ok: false, error: `${label}: Siblings at Canaan is required.` };
   }
 
   const costs = {} as Record<SponsorshipCostKey, string>;

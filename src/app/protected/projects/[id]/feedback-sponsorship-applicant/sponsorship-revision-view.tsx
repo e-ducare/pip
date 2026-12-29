@@ -693,10 +693,13 @@ function FragmentRow({
         <td className="border-r border-b border-grey-mid p-0">
           <input
             aria-label={`Row ${index + 1} grade`}
+            type="number"
+            min="0"
+            step="1"
             readOnly={!editable}
             value={student.grade}
             onChange={(e) => onChange({ grade: e.target.value })}
-            className={cellInputClass}
+            className={cn(cellInputClass, "tabular-nums")}
           />
         </td>
         <td className="border-r border-b border-grey-mid p-0">

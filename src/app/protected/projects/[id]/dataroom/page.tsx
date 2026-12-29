@@ -9,7 +9,7 @@ import {
   isDataroomReviewer,
 } from "@/lib/dataroom-server";
 import { pool } from "@/lib/db";
-import { isAdminUser } from "@/lib/projects";
+import { isAdminUser } from "@/lib/roles";
 import { DataroomApplicantView } from "../dataroom-applicant/dataroom-applicant-view";
 import { DataroomReviewerView } from "../dataroom-reviewer/dataroom-reviewer-view";
 
@@ -54,15 +54,15 @@ export default async function ProjectDataroomPage({
       );
     }
 
-    const [initialData, canReview, canUpload, isAdmin] = await Promise.all([
+    const [initialData, canReview, canUpload] = await Promise.all([
       getDataroomState(project.id, project.displayLabel, client),
       isDataroomReviewer(session.user),
       canUploadToProjectDataroom(session.user, project),
-      isAdminUser(session.user),
     ]);
 
+    const isAdmin = isAdminUser(session.user);
     const isOwner = session.user.id === project.createdBy;
-    const isProgramManager = session.user.id === project.programManagerId;
+    const isProgramManager = project.programManagerIds.includes(session.user.id);
     const showProjectLink = isAdmin || isOwner || isProgramManager;
     const canSwitchView = canReview && canUpload;
 
