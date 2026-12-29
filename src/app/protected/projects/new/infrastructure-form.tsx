@@ -1,14 +1,22 @@
 "use client";
 
 import { cn } from "cn";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { isAllowedCurrencyInput, type ProjectCurrency } from "@/lib/project-validation";
+import type { ProjectBeneficiaryRecord, ProjectCostRecord } from "@/lib/projects";
+import { CURRENCY_META, CurrencySelect } from "../_components/currency-select";
+import { DateField } from "../_components/date-field";
+import { FormActionBar, ProgressSavedBanner } from "../_components/form-action-bar";
+import { SubmittedConfirmation } from "../_components/submitted-confirmation";
 
-const kicker = "mb-1.75 text-[10px] font-bold tracking-[0.16em] text-[#c9f17a] uppercase";
-const muted = "text-[#96958f]";
+export { DateField };
+
+const kicker = "mb-1.75 text-[10px] font-bold tracking-[0.16em] text-grass uppercase";
+const muted = "text-grey-ink";
 const fieldControl =
-  "w-full text-sm leading-normal text-[#f4f1ea] outline-none transition-colors duration-180 placeholder:text-[#777771]";
-const cellControl = `${fieldControl} min-h-13.75 px-3.5 py-2.75 focus:bg-[#181817]`;
-const cell = "border-r border-b border-[#373734] last:border-r-0";
+  "w-full text-sm leading-normal text-body outline-none transition-colors duration-180 placeholder:text-grey-ink";
+const cellControl = `${fieldControl} min-h-13.75 bg-gallifrey px-3.5 py-2.75 focus:bg-grey-light`;
+const cell = "border-r border-b border-grey-mid last:border-r-0";
 const formSection = "mt-10.5 max-sm:mt-8.5 w-full";
 const tableSection = "mt-16 max-sm:mt-8.5";
 
@@ -55,12 +63,30 @@ const textFields = [
   },
 ];
 
-type Person = { id: string; name: string; info: string; familyMembers: string; age: string };
+const fieldValuesByName = (data?: InfrastructureInitialData): Record<string, string> => ({
+  situation: data?.situation ?? "",
+  risk: data?.risk ?? "",
+  goal: data?.goal ?? "",
+  mission: data?.mission ?? "",
+  change: data?.change ?? "",
+  sustainability: data?.sustainability ?? "",
+  additionalInfo: data?.additionalInfo ?? "",
+});
+
+type Person = {
+  id: string;
+  firstname: string;
+  surname: string;
+  info: string;
+  familyMembers: string;
+  age: string;
+};
 type Cost = { id: string; description: string; amount: string; category: string };
 
 const newPerson = (): Person => ({
   id: crypto.randomUUID(),
-  name: "",
+  firstname: "",
+  surname: "",
   info: "",
   familyMembers: "",
   age: "",
@@ -90,13 +116,69 @@ function trimRows<T extends { id: string }>(rows: T[]) {
 export type Role = "applicant" | "reviewer";
 type Review = "approved" | "rejected";
 
-export function InfrastructureForm({ role, isReviewing }: { role?: Role; isReviewing: boolean }) {
-  const [people, setPeople] = useState(() => threeOf(newPerson));
-  const [costs, setCosts] = useState(() => threeOf(newCost));
+export type InfrastructureInitialData = {
+  projectId: string;
+  title: string;
+  location: string;
+  currency: ProjectCurrency;
+  situation: string;
+  risk: string;
+  goal: string;
+  mission: string;
+  change: string;
+  sustainability: string;
+  fundsNeededBy: string;
+  additionalInfo: string;
+  beneficiaries: ProjectBeneficiaryRecord[];
+  costs: ProjectCostRecord[];
+};
+
+export function InfrastructureForm({
+  programId,
+  role,
+  isReviewing,
+  initialData,
+}: {
+  programId: string;
+  role?: Role;
+  isReviewing: boolean;
+  initialData?: InfrastructureInitialData;
+}) {
+  const [projectId, setProjectId] = useState<string | null>(initialData?.projectId ?? null);
+  const [title, setTitle] = useState(initialData?.title ?? "");
+  const [location, setLocation] = useState(initialData?.location ?? "");
+  const [people, setPeople] = useState<Person[]>(() =>
+    initialData && initialData.beneficiaries.length > 0
+      ? initialData.beneficiaries.map((b) => ({
+          id: b.id || crypto.randomUUID(),
+          firstname: b.firstname,
+          surname: b.surname,
+          info: b.info,
+          familyMembers: b.familyMembers,
+          age: b.age,
+        }))
+      : threeOf(newPerson),
+  );
+  const [costs, setCosts] = useState<Cost[]>(() =>
+    initialData && initialData.costs.length > 0
+      ? initialData.costs.map((c) => ({
+          id: c.id || crypto.randomUUID(),
+          description: c.description,
+          amount: c.amount,
+          category: c.category,
+        }))
+      : threeOf(newCost),
+  );
+  const [currency, setCurrency] = useState<ProjectCurrency>(initialData?.currency ?? "USD");
   const [reviews, setReviews] = useState<Record<string, Review>>({});
+  const [fundsNeededBy, setFundsNeededBy] = useState(initialData?.fundsNeededBy ?? "");
+  const [dateError, setDateError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
+  const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   let mode = "newForm";
 
   if (role == "applicant" && isReviewing) {
@@ -120,6 +202,14 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
     setError("");
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
+    if (role === "applicant" && !fundsNeededBy) {
+      const message = "Select the date by which the funds are needed.";
+      setDateError(message);
+      setError(message);
+      document.getElementById("fundsNeededBy")?.focus();
+      return;
+    }
+    setDateError("");
     if (role === "reviewer" && textFields.some((field) => !reviews[field.name])) {
       setError("Approve or reject every field before submitting.");
       return;
@@ -130,6 +220,14 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
     // Disabled textareas are left out, so a reviewer sends only their feedback.
     const payload = {
       ...Object.fromEntries(new FormData(form)),
+      action: "submit" as const,
+      projectId: projectId ?? undefined,
+      programId,
+      projectType: "infrastructure" as const,
+      title: title.trim(),
+      location: location.trim(),
+      currency,
+      fundsNeededBy,
       people: trimRows(people),
       costs: trimRows(costs),
       ...(role === "reviewer" && { reviews }),
@@ -141,8 +239,17 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error("Submission failed");
-      setSubmitted(true);
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        projectId?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.ok) {
+        setError(result?.error || "We could not save your request. Please try again.");
+        return;
+      }
+      setProjectId(result.projectId ?? projectId);
+      setSubmittedProjectId(result.projectId ?? "");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setError("We could not save your request. Please try again.");
@@ -151,44 +258,98 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
     }
   }
 
+  async function handleSaveAndExit() {
+    setError("");
+    setDateError("");
+    if (!title.trim()) {
+      setError("Project Name must be filled before Saving the form");
+      document.getElementById("title")?.focus();
+      return;
+    }
+
+    const form = formRef.current;
+    const formEntries = form ? Object.fromEntries(new FormData(form)) : {};
+
+    setSaving(true);
+    try {
+      const response = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...formEntries,
+          action: "save_and_exit" as const,
+          projectId: projectId ?? undefined,
+          programId,
+          projectType: "infrastructure" as const,
+          title: title.trim(),
+          location: location.trim(),
+          currency,
+          fundsNeededBy,
+          people: trimRows(people),
+          costs: trimRows(costs),
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        projectId?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.ok) {
+        setError(result?.error || "We could not save your progress. Please try again.");
+        return;
+      }
+      if (result.projectId) setProjectId(result.projectId);
+      setSavedBanner(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setError("We could not save your progress. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function startNewRequest() {
+    setProjectId(null);
+    setTitle("");
+    setLocation("");
     setPeople(threeOf(newPerson));
     setCosts(threeOf(newCost));
+    setCurrency("USD");
     setReviews({});
-    setSubmitted(false);
+    setFundsNeededBy("");
+    setDateError("");
+    setError("");
+    setSavedBanner(false);
+    setSubmittedProjectId(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (submitted) {
+  if (savedBanner) {
+    return <ProgressSavedBanner />;
+  }
+
+  if (submittedProjectId !== null) {
     return (
-      <section className="max-w-150 animate-in pt-25 pb-35 duration-500 fade-in slide-in-from-bottom-[18px] max-sm:pt-18">
-        <div
-          className="mb-9 grid size-16 place-items-center rounded-full border border-[#c9f17a] text-[30px] text-[#c9f17a]"
-          aria-hidden="true"
-        >
-          ✓
-        </div>
-        <p className={kicker}>Request received</p>
-        <h2 className="mb-4.5 text-[clamp(40px,7vw,72px)] leading-[1.08] font-bold tracking-[-0.045em]">
-          Your form was submitted.
-        </h2>
-        <p className={`max-w-97.5 leading-[1.6] ${muted}`}>
-          Thank you for sharing the details of your project. Your request has been recorded and is
-          ready for review.
-        </p>
-        <button
-          className="mt-9.5 cursor-pointer border-b border-[#c9f17a] pb-1 text-xs leading-[normal] font-semibold text-[#c9f17a]"
-          type="button"
-          onClick={startNewRequest}
-        >
-          Submit another request <span aria-hidden="true">↗</span>
-        </button>
-      </section>
+      <SubmittedConfirmation
+        description="Thank you for sharing the details of your project. Your request has been recorded and is ready for review."
+        projectId={submittedProjectId}
+        secondaryAction={
+          <button
+            className="cursor-pointer border-b border-grey-mid pb-1 text-xs leading-[normal] font-semibold text-grey-ink hover:text-body"
+            type="button"
+            onClick={startNewRequest}
+          >
+            Submit another request
+          </button>
+        }
+      />
     );
   }
 
+  const initialTextValues = fieldValuesByName(initialData);
+
   return (
-    <form noValidate onSubmit={handleSubmit}>
+    <form ref={formRef} noValidate onSubmit={handleSubmit}>
       <section className="mb-17.5 max-w-155 max-sm:mb-13">
         <p className={kicker}>Tell us what is needed</p>
         <h2 className="max-w-145 text-[clamp(36px,6vw,62px)] leading-[1.08] font-bold tracking-[-0.045em]">
@@ -199,9 +360,66 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
         </p>
       </section>
 
+      <div className="grid gap-6 sm:grid-cols-2">
+        <section className="w-full">
+          <label className="mb-3.25 block text-lg font-semibold tracking-tight" htmlFor="title">
+            Project name
+            {role === "applicant" && (
+              <>
+                {" "}
+                <span className="text-grass" aria-hidden="true">
+                  *
+                </span>
+              </>
+            )}
+          </label>
+          <input
+            id="title"
+            name="title"
+            type="text"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="e.g. Safe Water for Primary School"
+            required={role === "applicant"}
+            disabled={role === "reviewer"}
+            className={`${fieldControl} block min-h-13.75 rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-3.5 focus:border-grass focus:bg-grey-light`}
+          />
+        </section>
+
+        <section className="w-full">
+          <label className="mb-3.25 block text-lg font-semibold tracking-tight" htmlFor="location">
+            Location
+            {role === "applicant" && (
+              <>
+                {" "}
+                <span className="text-grass" aria-hidden="true">
+                  *
+                </span>
+              </>
+            )}
+          </label>
+          <input
+            id="location"
+            name="location"
+            type="text"
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+            placeholder="e.g. Lengiloriti, Tanzania"
+            required={role === "applicant"}
+            disabled={role === "reviewer"}
+            className={`${fieldControl} block min-h-13.75 rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-3.5 focus:border-grass focus:bg-grey-light`}
+          />
+        </section>
+      </div>
+
       {textFields.map((field) => (
         <div key={field.name} className="flex flex-row items-end gap-4">
-          <TextField {...field} required={role === "applicant"} disabled={role === "reviewer"} />
+          <TextField
+            {...field}
+            defaultValue={initialTextValues[field.name]}
+            required={role === "applicant"}
+            disabled={role === "reviewer"}
+          />
           {role === "reviewer" && (
             <>
               <div className="flex shrink-0 flex-col gap-2">
@@ -232,7 +450,7 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
                   required
                   className={cn(
                     fieldControl,
-                    "block min-h-22 w-1/2 resize-y rounded-lg border border-[#ff9d8d]/50 bg-[#121211]/74 px-4.5 py-4.25 focus:border-[#ff9d8d] focus:bg-[#151513]",
+                    "block min-h-22 w-1/2 resize-y rounded-lg border border-red-300 bg-gallifrey px-4.5 py-4.25 focus:border-red-400 focus:bg-grey-light",
                   )}
                 />
               )}
@@ -249,8 +467,9 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
         />
         <Table
           headers={[
-            ["Name", "w-[29%]"],
-            ["Additional info", "w-[36%]"],
+            ["FirstName", "w-[17%]"],
+            ["Surname", "w-[17%]"],
+            ["Additional info", "w-[31%]"],
             [
               <>
                 N. family
@@ -271,9 +490,17 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
                 <td className={cell}>
                   <input
                     className={cellControl}
-                    placeholder="Name"
-                    value={person.name}
-                    onChange={(event) => update({ name: event.target.value })}
+                    placeholder="First name"
+                    value={person.firstname}
+                    onChange={(event) => update({ firstname: event.target.value })}
+                  />
+                </td>
+                <td className={cell}>
+                  <input
+                    className={cellControl}
+                    placeholder="Surname"
+                    value={person.surname}
+                    onChange={(event) => update({ surname: event.target.value })}
                   />
                 </td>
                 <td className={cell}>
@@ -326,6 +553,12 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
           title="Summary of projected costs"
           note="Show how the requested funds would be used."
         />
+        <p className={`mb-4 text-xs leading-[1.6] ${muted}`}>
+          NRC - Non recurring costs is a fixed one-time payment that does not repeat
+          <br />
+          RC - recurring costs that repeat every set interval (eg: yearly)
+        </p>
+        <CurrencySelect value={currency} onChange={setCurrency} className="mb-4" />
         <Table
           headers={[
             ["Description of items required", "w-[29%]"],
@@ -333,7 +566,7 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
               <>
                 Amount
                 <br />
-                local currency
+                {currency}
               </>,
               "w-[36%]",
             ],
@@ -344,6 +577,7 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
           {costs.map((cost) => {
             const update = (patch: Partial<Cost>) =>
               setCosts((rows) => updateRow(rows, cost.id, patch));
+            const currencyMeta = CURRENCY_META[currency];
             return (
               <tr key={cost.id}>
                 <td className={cell}>
@@ -358,11 +592,16 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
                   <input
                     className={cellControl}
                     type="number"
+                    inputMode="decimal"
                     min="0"
-                    step="0.01"
-                    placeholder="$ 0.00"
+                    step={currencyMeta.step}
+                    placeholder={currencyMeta.placeholder}
                     value={cost.amount}
-                    onChange={(event) => update({ amount: event.target.value })}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (!isAllowedCurrencyInput(next)) return;
+                      update({ amount: next });
+                    }}
                   />
                 </td>
                 <td className={cell}>
@@ -392,30 +631,39 @@ export function InfrastructureForm({ role, isReviewing }: { role?: Role; isRevie
         </AddButton>
       </section>
 
+      <DateField
+        name="fundsNeededBy"
+        label="Funds needed by"
+        value={fundsNeededBy}
+        onChange={(value) => {
+          setFundsNeededBy(value);
+          if (value) {
+            setDateError("");
+            setError("");
+          }
+        }}
+        error={dateError}
+        required={role === "applicant"}
+        disabled={role === "reviewer"}
+      />
+
       <TextField
         name="additionalInfo"
         label="Additional information"
         rows={2}
+        defaultValue={initialTextValues.additionalInfo}
         placeholder="If any."
         disabled={role === "reviewer"}
       />
 
-      <div className="mt-16.75 flex items-center justify-between gap-5 border-t border-[#373734] pt-6.25 max-sm:flex-col-reverse max-sm:items-stretch">
-        <p className={`text-[11px] max-sm:text-right ${muted}`}>
-          <span className="text-[20px] text-[#c9f17a]">*</span> Required fields
-        </p>
-        <button
-          className="flex min-w-47.5 cursor-pointer items-center justify-between gap-11.25 rounded-[3px] border border-[#c9f17a] bg-[#c9f17a] py-3.75 pr-4.25 pl-5 text-[13px] leading-[normal] font-bold text-[#080808] transition-[translate,background-color] duration-180 enabled:hover:-translate-y-0.5 enabled:hover:bg-[#e0ffab] disabled:cursor-wait disabled:opacity-65 max-sm:w-full"
-          type="submit"
-          disabled={submitting}
-        >
-          <span>{submitBtnText}</span>
-          <span aria-hidden="true">→</span>
-        </button>
-      </div>
-      <p className="mt-4.25 min-h-5 text-right text-xs text-[#ff9d8d]" role="alert">
-        {error}
-      </p>
+      <FormActionBar
+        submitLabel={submitBtnText}
+        saving={saving}
+        submitting={submitting}
+        showSaveAndExit={role === "applicant"}
+        onSaveAndExit={() => void handleSaveAndExit()}
+        error={error}
+      />
     </form>
   );
 }
@@ -444,7 +692,7 @@ function TextField({
         {required && (
           <>
             {" "}
-            <span className="text-[#c9f17a]" aria-hidden="true">
+            <span className="text-grass" aria-hidden="true">
               *
             </span>
           </>
@@ -457,7 +705,7 @@ function TextField({
         rows={rows}
         placeholder={placeholder}
         required={required}
-        className={`${fieldControl} block min-h-22 resize-y rounded-lg border border-[#373734] bg-[#121211]/74 px-4.5 py-4.25 focus:border-[#c9f17a] focus:bg-[#151513]`}
+        className={`${fieldControl} block min-h-22 resize-y rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-4.25 focus:border-grass focus:bg-grey-light`}
       />
     </section>
   );
@@ -467,10 +715,10 @@ function SectionHeading({ number, title, note }: { number: string; title: string
   return (
     <div className="mb-4.75 flex items-end justify-between gap-6 max-sm:block">
       <div className="flex items-baseline gap-3.25">
-        <span className="text-[11px] font-bold tracking-widest text-[#c9f17a]">{number}</span>
+        <span className="text-[11px] font-bold tracking-widest text-grass">{number}</span>
         <h2 className="text-[25px] leading-[1.08] font-bold tracking-[-0.045em]">{title}</h2>
         <p className={`text-[11px] ${muted}`}>
-          <span className="text-[20px] text-[#c9f17a]">*</span>
+          <span className="text-[20px] text-grass">*</span>
         </p>
       </div>
       <p
@@ -490,7 +738,7 @@ function Table({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto border-y border-[#373734]">
+    <div className="overflow-x-auto border-y border-grey-mid">
       <table className="w-full min-w-155 table-fixed border-collapse">
         <thead>
           <tr>
@@ -513,7 +761,7 @@ function Table({
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
-      className={`grid min-h-13.75 w-full cursor-pointer place-items-center text-lg hover:text-[#ff9d8d] ${muted}`}
+      className={`grid min-h-13.75 w-full cursor-pointer place-items-center text-lg text-red-500 hover:text-red-700`}
       type="button"
       aria-label={label}
       onClick={onClick}
@@ -536,12 +784,12 @@ function ReviewButton({
 }) {
   const color =
     tone === "approve"
-      ? "aria-pressed:border-[#c9f17a] aria-pressed:bg-[#c9f17a] aria-pressed:text-[#080808] hover:border-[#c9f17a]"
-      : "aria-pressed:border-[#ff9d8d] aria-pressed:bg-[#ff9d8d] aria-pressed:text-[#080808] hover:border-[#ff9d8d]";
+      ? "aria-pressed:border-grass aria-pressed:bg-grass aria-pressed:text-gallifrey hover:border-grass"
+      : "aria-pressed:border-red-400 aria-pressed:bg-red-400 aria-pressed:text-body hover:border-red-400";
   return (
     <button
       className={cn(
-        "min-w-24 cursor-pointer rounded-[3px] border border-[#373734] px-3 py-2 text-xs font-semibold text-[#f4f1ea] transition-colors duration-180",
+        "min-w-24 cursor-pointer rounded-[3px] border border-grey-mid bg-gallifrey px-3 py-2 text-xs font-semibold text-body transition-colors duration-180",
         color,
       )}
       type="button"
@@ -556,7 +804,7 @@ function ReviewButton({
 function AddButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
     <button
-      className="mt-3.25 cursor-pointer text-xs leading-[normal] font-semibold text-[#c9f17a] hover:underline"
+      className="mt-3.25 cursor-pointer text-xs leading-[normal] font-semibold text-grass hover:underline"
       type="button"
       onClick={onClick}
     >

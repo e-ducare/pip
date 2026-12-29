@@ -12,10 +12,16 @@ const baseURL = requiredEnv("BETTER_AUTH_URL");
 
 export const auth = betterAuth({
   appName: "PIP",
-  // Worker Previews serve from <preview>-pip.e-ducare-org.workers.dev, so auth takes its
-  // origin and email link host from the request when the host is allowed.
+  // The Worker serves pip.e-ducare.org, its subdomains such as admin.pip.e-ducare.org, and
+  // Worker Previews at <preview>-pip.e-ducare-org.workers.dev. Auth takes its origin and
+  // email link host from the request when the host is allowed.
   baseURL: {
-    allowedHosts: [new URL(baseURL).host, "*-pip.e-ducare-org.workers.dev"],
+    allowedHosts: [
+      new URL(baseURL).host,
+      "*.pip.e-ducare.org",
+      "pip.e-ducare-org.workers.dev",
+      "*-pip.e-ducare-org.workers.dev",
+    ],
     fallback: baseURL,
   },
   secret: requiredEnv("BETTER_AUTH_SECRET"),

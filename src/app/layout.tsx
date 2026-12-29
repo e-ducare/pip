@@ -18,7 +18,7 @@ const description =
 
 export const metadata: Metadata = {
   // Resolves the Open Graph image URL; Previews share the production image.
-  metadataBase: new URL("https://pip.e-ducare-org.workers.dev"),
+  metadataBase: new URL("https://pip.e-ducare.org"),
   title,
   description,
   applicationName: "PIP",
@@ -34,7 +34,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} light h-full antialiased`}
+    >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

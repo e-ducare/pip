@@ -1,6 +1,6 @@
 # PIP
 
-PIP is E-ducare's internal web app for its Project Implementation Process. That process takes a charity project through the applicant's request, board approval, the legal and finance check, fundraising, implementation and monitoring. E-ducare runs programmes in Tanzania and Vietnam. [AGENTS.md](AGENTS.md#glossary) defines the process terms and lists the phases.
+PIP is E-ducare's internal web app for its Project Implementation Process. That process takes a charity project through the applicant's request, board approval, the legal and finance check, fundraising, implementation and monitoring. E-ducare runs programs in Tanzania and Vietnam. [AGENTS.md](AGENTS.md#glossary) defines the process terms and lists the phases.
 
 The app has email sign-in, the infrastructure Project Request form, and project file uploads to Google Drive. Roles, approvals, notifications, and the phases after the request are not built.
 
@@ -114,7 +114,7 @@ Integration tests refuse non-local URLs and other database names. They truncate 
 pnpm run deploy
 ```
 
-`pnpm deploy` is a built-in pnpm command, so use `run`. The script builds the app and deploys the `pip` Worker to the E-ducare.org Cloudflare account, pinned by `account_id` in `wrangler.jsonc`. It serves at https://pip.e-ducare-org.workers.dev. Log Wrangler in to that account with `pnpm exec wrangler login`.
+`pnpm deploy` is a built-in pnpm command, so use `run`. The script builds the app and deploys the `pip` Worker to the E-ducare.org Cloudflare account, pinned by `account_id` in `wrangler.jsonc`. It serves at https://pip.e-ducare.org and https://pip.e-ducare-org.workers.dev. Log Wrangler in to that account with `pnpm exec wrangler login`.
 
 The account holds the rest of the configuration:
 
@@ -144,7 +144,7 @@ Workers Logs are enabled in `wrangler.jsonc`, so `console.error` output from aut
 
 Workers Builds is connected to the `e-ducare/pip` GitHub repository. Each push runs `pnpm run build` from the repository root. A push to `main` then runs `npx wrangler deploy`; a push to any other branch runs `npx wrangler preview`, which publishes a Preview named after the branch at `https://<preview>-pip.e-ducare-org.workers.dev`. The build writes `.wrangler/deploy/config.json`, which points both commands at `dist/server/wrangler.json`.
 
-Previews take their settings from the `previews` block in `wrangler.jsonc`, not from the top level. They share the production database through the same Hyperdrive configuration, so preview sign-ups and branch bugs affect real data. Auth accepts any `*-pip.e-ducare-org.workers.dev` host and builds email links from the request host.
+Previews take their settings from the `previews` block in `wrangler.jsonc`, not from the top level. They share the production database through the same Hyperdrive configuration, so preview sign-ups and branch bugs affect real data. Auth accepts any `*-pip.e-ducare-org.workers.dev` or `*.pip.e-ducare.org` host and builds email links from the request host.
 
 Preview secrets live in the Previews base configuration, separate from the Worker secrets:
 

@@ -9,7 +9,11 @@ export default async function Page({
   searchParams: Promise<{ error?: string }>;
 }) {
   // Verification links sign the user in and return here.
-  if (await auth.api.getSession({ headers: await headers() })) redirect("/protected");
+  try {
+    if (await auth.api.getSession({ headers: await headers() })) redirect("/protected");
+  } catch (error) {
+    console.error("Unable to check the login session:", error);
+  }
   const { error } = await searchParams;
   return (
     <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
