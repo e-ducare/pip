@@ -2,10 +2,49 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, PencilLine, Plus, X } from "lucide-react";
+import type { ProjectStatus, ProjectType } from "@/lib/project-validation";
 import type { AdminProgram, ProgramManager } from "../types";
 import { deleteProgram as deleteProgramAction, saveProgram } from "./actions";
+
+type ProjectTypeFilter = "all" | ProjectType;
+
+const PROJECT_TYPE_FILTER_OPTIONS: Array<{ value: ProjectTypeFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "infrastructure", label: "Infrastructure" },
+  { value: "sponsorship", label: "Sponsorship" },
+];
+
+const PROJECT_STATUS_BADGE: Record<ProjectStatus, { label: string; className: string }> = {
+  in_progress: {
+    label: "In Progress",
+    className: "border-courgette bg-cucumber text-grass-dark",
+  },
+  submitted: {
+    label: "Submitted",
+    className: "border-grey-mid bg-grey-light text-body",
+  },
+  needs_revision: {
+    label: "Needs Revision",
+    className: "border-red-300 bg-red-50 text-red-700",
+  },
+  approved: {
+    label: "Approved",
+    className: "border-grass/30 bg-cucumber text-grass-dark",
+  },
+};
+
+const displayDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function formatCreatedDate(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  return Number.isNaN(date.getTime()) ? isoTimestamp : displayDateFormatter.format(date);
+}
 
 export default function ProgramsClient({
   initialPrograms,
@@ -25,7 +64,32 @@ export default function ProgramsClient({
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [expandedProgramIds, setExpandedProgramIds] = useState<Set<string>>(() =>
+    initialPrograms.length === 1 ? new Set([initialPrograms[0].id]) : new Set(),
+  );
+  const [projectTypeFilterByProgram, setProjectTypeFilterByProgram] = useState<
+    Record<string, ProjectTypeFilter>
+  >({});
   const managerMenuRef = useRef<HTMLDivElement>(null);
+
+  function toggleProgramExpanded(programId: string) {
+    setExpandedProgramIds((current) => {
+      const next = new Set(current);
+      if (next.has(programId)) {
+        next.delete(programId);
+      } else {
+        next.add(programId);
+      }
+      return next;
+    });
+  }
+
+  function setProgramTypeFilter(programId: string, filter: ProjectTypeFilter) {
+    setProjectTypeFilterByProgram((current) => ({
+      ...current,
+      [programId]: filter,
+    }));
+  }
 
   const selectedManager =
     [...availableManagers, ...(editingProgram?.managers ?? [])].find(
@@ -176,40 +240,217 @@ export default function ProgramsClient({
                   <th scope="col" className="px-5 py-4 sm:px-6">
                     PROGRAM MANAGER
                   </th>
+                  <th scope="col" className="px-5 py-4 sm:px-6">
+                    PROJECTS
+                  </th>
                   <th scope="col" className="px-5 py-4 text-center sm:px-6">
                     EDIT PROGRAM
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {initialPrograms.map((program) => (
-                  <tr key={program.id}>
-                    <td className="px-5 py-5 text-sm font-medium sm:px-6">{program.name}</td>
-                    <td className="px-5 py-3 sm:px-6">
-                      <p
-                        className={
-                          program.managers.length === 0 ? "text-slate-400" : "text-sm font-medium"
-                        }
-                      >
-                        {program.managers.map((manager) => manager.email).join(", ") || "—"}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3 text-center sm:px-6">
-                      <button
-                        type="button"
-                        aria-label={`Edit ${program.name}`}
-                        onClick={() => openEditProgramDialog(program)}
-                        className="inline-grid size-10 place-items-center rounded-lg text-grey-ink transition hover:bg-grey-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
-                      >
-                        <PencilLine aria-hidden="true" className="size-6" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {initialPrograms.map((program) => {
+                  const isExpanded = expandedProgramIds.has(program.id);
+                  const activeFilter = projectTypeFilterByProgram[program.id] ?? "all";
+                  const infrastructureCount = program.projects.filter(
+                    (project) => project.projectType === "infrastructure",
+                  ).length;
+                  const sponsorshipCount = program.projects.filter(
+                    (project) => project.projectType === "sponsorship",
+                  ).length;
+                  const filteredProjects =
+                    activeFilter === "all"
+                      ? program.projects
+                      : program.projects.filter((project) => project.projectType === activeFilter);
+                  const projectCountLabel = `${program.projects.length} project${program.projects.length === 1 ? "" : "s"}`;
+
+                  return (
+                    <Fragment key={program.id}>
+                      <tr>
+                        <td className="px-5 py-5 text-sm font-medium sm:px-6">{program.name}</td>
+                        <td className="px-5 py-3 sm:px-6">
+                          <p
+                            className={
+                              program.managers.length === 0
+                                ? "text-slate-400"
+                                : "text-sm font-medium"
+                            }
+                          >
+                            {program.managers.map((manager) => manager.email).join(", ") || "—"}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3 sm:px-6">
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            aria-controls={`program-projects-${program.id}`}
+                            onClick={() => toggleProgramExpanded(program.id)}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-grey-mid bg-grey-light px-3 py-1.5 text-xs font-semibold text-body transition hover:border-grass hover:bg-cucumber focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
+                          >
+                            <span>{projectCountLabel}</span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={`size-3.5 text-grey-ink transition-transform ${
+                                isExpanded ? "rotate-180" : ""
+                              }`}
+                            />
+                          </button>
+                        </td>
+                        <td className="px-5 py-3 text-center sm:px-6">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${program.name}`}
+                            onClick={() => openEditProgramDialog(program)}
+                            className="inline-grid size-10 place-items-center rounded-lg text-grey-ink transition hover:bg-grey-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid"
+                          >
+                            <PencilLine aria-hidden="true" className="size-6" />
+                          </button>
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr id={`program-projects-${program.id}`} className="bg-grey-light/60">
+                          <td colSpan={4} className="px-4 py-4 sm:px-6">
+                            {program.projects.length === 0 ? (
+                              <div className="rounded-xl border border-grey-mid bg-gallifrey px-5 py-6 text-center text-sm text-grey-ink">
+                                No projects created in this program yet.
+                              </div>
+                            ) : (
+                              <div className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div
+                                    role="group"
+                                    aria-label={`Filter ${program.name} projects by type`}
+                                    className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-grey-mid bg-gallifrey p-1"
+                                  >
+                                    {PROJECT_TYPE_FILTER_OPTIONS.map(({ value, label }) => {
+                                      const count =
+                                        value === "all"
+                                          ? program.projects.length
+                                          : value === "infrastructure"
+                                            ? infrastructureCount
+                                            : sponsorshipCount;
+                                      const isSelected = activeFilter === value;
+                                      return (
+                                        <button
+                                          key={value}
+                                          type="button"
+                                          aria-pressed={isSelected}
+                                          onClick={() => setProgramTypeFilter(program.id, value)}
+                                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-grass-mid ${
+                                            isSelected
+                                              ? "bg-grass text-gallifrey"
+                                              : "text-grey-ink hover:bg-grey-light hover:text-body"
+                                          }`}
+                                        >
+                                          <span>{label}</span>
+                                          <span
+                                            className={`tabular-nums ${
+                                              isSelected ? "text-gallifrey/85" : "text-grey-ink"
+                                            }`}
+                                          >
+                                            ({count})
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className="overflow-hidden rounded-xl border border-grey-mid bg-gallifrey">
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full min-w-145 border-collapse text-left text-xs">
+                                      <thead className="border-b border-grey-mid bg-grey-light/70 text-[11px] font-semibold tracking-wide text-grey-ink uppercase">
+                                        <tr>
+                                          <th scope="col" className="px-4 py-3 sm:px-5">
+                                            Project Name
+                                          </th>
+                                          <th scope="col" className="px-4 py-3 sm:px-5">
+                                            Status
+                                          </th>
+                                          <th scope="col" className="px-4 py-3 sm:px-5">
+                                            Date Created
+                                          </th>
+                                          <th scope="col" className="px-4 py-3 sm:px-5">
+                                            Created By
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-200">
+                                        {filteredProjects.map((project) => {
+                                          const badge =
+                                            PROJECT_STATUS_BADGE[project.status] ??
+                                            PROJECT_STATUS_BADGE.submitted;
+                                          const typeLabel =
+                                            project.projectType === "sponsorship"
+                                              ? "Sponsorship"
+                                              : "Infrastructure";
+
+                                          return (
+                                            <tr
+                                              key={project.id}
+                                              className="transition-colors hover:bg-grey-light/40"
+                                            >
+                                              <td className="px-4 py-3.5 sm:px-5">
+                                                <Link
+                                                  href={`/protected/projects/${project.id}`}
+                                                  className="text-sm font-semibold text-grass hover:text-grass-dark hover:underline"
+                                                >
+                                                  {project.title}
+                                                </Link>
+                                                <p className="mt-0.5 text-[11px] font-medium text-grey-ink">
+                                                  {typeLabel}
+                                                </p>
+                                              </td>
+                                              <td className="px-4 py-3.5 sm:px-5">
+                                                <span
+                                                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${badge.className}`}
+                                                >
+                                                  {badge.label}
+                                                </span>
+                                              </td>
+                                              <td className="px-4 py-3.5 text-sm whitespace-nowrap text-body sm:px-5">
+                                                {formatCreatedDate(project.createdAt)}
+                                              </td>
+                                              <td className="px-4 py-3.5 sm:px-5">
+                                                <p className="text-sm font-medium text-body">
+                                                  {project.createdByName}
+                                                </p>
+                                                {project.createdByEmail && (
+                                                  <p className="mt-0.5 text-xs text-grey-ink">
+                                                    {project.createdByEmail}
+                                                  </p>
+                                                )}
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                        {filteredProjects.length === 0 && (
+                                          <tr>
+                                            <td
+                                              colSpan={4}
+                                              className="px-4 py-6 text-center text-sm text-grey-ink sm:px-5"
+                                            >
+                                              No {activeFilter} projects in this program yet.
+                                            </td>
+                                          </tr>
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
                 {initialPrograms.length === 0 && (
                   <tr>
                     <td
-                      colSpan={3}
+                      colSpan={4}
                       className="px-5 py-10 text-center text-sm text-slate-500 sm:px-6"
                     >
                       No programs yet. Click Add Program to create one.
