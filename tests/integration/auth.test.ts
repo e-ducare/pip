@@ -54,10 +54,9 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
   });
 
   async function clean() {
-    // No CASCADE: cleanup must not reach tables outside this explicit list.
-    await db!.query(
-      'TRUNCATE TABLE public."session", public."account", public."verification", public."user"',
-    );
+    // Sessions and accounts go with their user. TRUNCATE would need every table that references it.
+    await db!.query('DELETE FROM public."verification"');
+    await db!.query('DELETE FROM public."user"');
   }
 
   beforeEach(async () => {
@@ -124,16 +123,21 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
     return cookies.join("; ");
   }
 
-  async function signup() {
+  async function unverifiedUser() {
     const email = `auth-${randomUUID()}@example.test`;
-    const response = await request("sign-up/email", { email, password, name: "Test User" });
-    expect(response.status).toBe(200);
+    // Sign-up is closed, so create the unverified account on the server.
+    await auth.api.createUser({ body: { email, password, name: "Test User" } });
     return email;
   }
 
-  async function verifiedUser() {
-    const email = await signup();
+  async function sendVerification(email: string) {
+    expect((await request("send-verification-email", { email })).status).toBe(200);
     await flush();
+  }
+
+  async function verifiedUser() {
+    const email = await unverifiedUser();
+    await sendVerification(email);
     const link = emailLink("Verify your PIP email address");
     expect((await request(link.href)).status).toBeLessThan(400);
     return email;
@@ -161,14 +165,14 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
   }
 
   it("requires email verification, then creates and revokes a cookie session", async () => {
-    const email = await signup();
-    expect(delivery.send).not.toHaveBeenCalled();
-    expect(delivery.queue.length).toBeGreaterThan(0);
+    const email = await unverifiedUser();
     const denied = await request("sign-in/email", { email, password });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
     await flush();
-    // Only sign-up sends a link; the denied sign-in does not send another.
+    // The denied sign-in does not send a link.
+    expect(delivery.send).not.toHaveBeenCalled();
+    await sendVerification(email);
     expect(delivery.send).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         to: email,
@@ -184,6 +188,14 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
     expect(await session.json()).toMatchObject({ user: { email, emailVerified: true } });
     expect((await request("sign-out", {}, cookie)).status).toBe(200);
     expect(await (await request("get-session", undefined, cookie)).json()).toBeNull();
+  });
+
+  it("rejects sign-up", async () => {
+    const email = `auth-${randomUUID()}@e-ducare.org`;
+    const response = await request("sign-up/email", { email, password, name: "Test User" });
+    expect(response.status).toBe(400);
+    const { rowCount } = await db!.query('SELECT 1 FROM public."user"');
+    expect(rowCount).toBe(0);
   });
 
   it("returns identical reset responses for known and unknown accounts", async () => {
@@ -224,7 +236,7 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
   });
 
   it("verifies the email of an unverified user who resets their password", async () => {
-    const email = await signup();
+    const email = await unverifiedUser();
     const token = await resetToken(email);
     const response = await request("reset-password", { token, newPassword });
     expect(response.status).toBe(200);
@@ -266,8 +278,8 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
       );
     }
 
-    const email = await signup();
-    await flush();
+    const email = await unverifiedUser();
+    await sendVerification(email);
     const link = emailLink("Verify your PIP email address");
     delivery.send.mockClear();
     const reset = await secureRequest("request-password-reset", {
@@ -304,36 +316,44 @@ describe.skipIf(!databaseURL)("Better Auth with isolated Postgres", () => {
 
   it("serves Worker Previews from their own origin and rejects other hosts", async () => {
     const securedAuth = await withOriginChecks();
-    function signupFrom(origin: string) {
+    const email = await unverifiedUser();
+    function verifyFrom(origin: string) {
       return securedAuth.handler(
-        new Request(new URL("sign-up/email", `${origin}/api/auth/`), {
+        new Request(new URL("send-verification-email", `${origin}/api/auth/`), {
           method: "POST",
           headers: { origin, "content-type": "application/json" },
-          body: JSON.stringify({
-            email: `auth-${randomUUID()}@example.test`,
-            password,
-            name: "Test User",
-          }),
+          body: JSON.stringify({ email }),
         }),
       );
     }
 
     // Any branch name matches the "*-pip.e-ducare-org.workers.dev" pattern.
     const preview = "https://some-branch-pip.e-ducare-org.workers.dev";
-    expect((await signupFrom(preview)).status).toBe(200);
+    expect((await verifyFrom(preview)).status).toBe(200);
     await flush();
     emailLink("Verify your PIP email address", preview);
 
     // Custom-domain subdomains match the "*.pip.e-ducare.org" pattern.
     const subdomain = "https://admin.pip.e-ducare.org";
-    expect((await signupFrom(subdomain)).status).toBe(200);
+    expect((await verifyFrom(subdomain)).status).toBe(200);
     await flush();
     emailLink("Verify your PIP email address", subdomain);
 
+    // An unknown host never reaches the email link, and cannot sign in.
+    const untrusted = "https://pip.untrusted.example";
     delivery.send.mockClear();
-    expect((await signupFrom("https://pip.untrusted.example")).status).toBe(403);
+    await verifyFrom(untrusted);
     await flush();
-    expect(delivery.send).not.toHaveBeenCalled();
+    emailLink("Verify your PIP email address", baseURL);
+    const denied = await securedAuth.handler(
+      new Request(`${untrusted}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { origin: untrusted, "content-type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      }),
+    );
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: "INVALID_ORIGIN" });
   });
 
   it("matches the schema required by the runtime auth configuration", async () => {

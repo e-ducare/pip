@@ -6,7 +6,7 @@ import {
   validateInfrastructureDraft,
   validateInfrastructureSubmission,
 } from "@/lib/project-validation";
-import { isAdminUser } from "@/lib/projects";
+import { isAdminUser } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -46,15 +46,21 @@ export async function POST(request: Request) {
 
   const submission = validated.data;
   const targetStatus = isSaveAndExit ? "in_progress" : "submitted";
-  const admin = await isAdminUser(session.user);
+  const admin = isAdminUser(session.user);
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    const programResult = await client.query<{ id: string; manager_id: string }>(
-      `select id, manager_id from public.programs where id = $1`,
-      [submission.programId],
+    const programResult = await client.query<{ id: string; is_manager: boolean }>(
+      `select p.id,
+         exists (
+           select 1 from public.program_managers pm
+           where pm.program_id = p.id and pm.user_id = $2
+         ) as is_manager
+       from public.programs p
+       where p.id = $1`,
+      [submission.programId, session.user.id],
     );
     const program = programResult.rows[0];
     if (!program) {
@@ -65,7 +71,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!admin && program.manager_id !== session.user.id) {
+    if (!admin && !program.is_manager) {
       await client.query("ROLLBACK");
       return Response.json(
         { ok: false, error: "You are not authorized to submit projects for this program." },
@@ -99,11 +105,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      if (
-        !admin &&
-        existing.created_by !== session.user.id &&
-        program.manager_id !== session.user.id
-      ) {
+      if (!admin && existing.created_by !== session.user.id && !program.is_manager) {
         await client.query("ROLLBACK");
         return Response.json(
           { ok: false, error: "You do not have permission to edit this project." },

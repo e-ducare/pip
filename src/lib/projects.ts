@@ -1,6 +1,6 @@
 import "server-only";
 
-import { listUsers } from "@/app/protected/admin/users/data";
+import { isAdminUser } from "./roles";
 import { pool } from "./db";
 import {
   isUuid,
@@ -128,7 +128,7 @@ export type ProjectDetail = {
   id: string;
   programId: string;
   programName: string;
-  programManagerId: string;
+  programManagerIds: string[];
   createdBy: string;
   applicantName: string;
   applicantEmail: string;
@@ -165,23 +165,8 @@ type SessionUserLike = {
   role?: string | null;
 };
 
-export async function isAdminUser(user: SessionUserLike): Promise<boolean> {
-  if (typeof user.role === "string") {
-    const roles = user.role
-      .split(",")
-      .map((entry) => entry.trim().toLowerCase())
-      .filter(Boolean);
-    if (roles.includes("admin")) return true;
-  }
-
-  const email = user.email.trim().toLowerCase();
-  const users = await listUsers();
-  const match = users.find((candidate) => candidate.email.trim().toLowerCase() === email);
-  return Boolean(match?.roles.includes("admin"));
-}
-
 export async function listProgramsForUser(user: SessionUserLike): Promise<ProgramOption[]> {
-  const admin = await isAdminUser(user);
+  const admin = isAdminUser(user);
   const client = await pool.connect();
   try {
     const query = admin
@@ -190,7 +175,11 @@ export async function listProgramsForUser(user: SessionUserLike): Promise<Progra
           values: [] as string[],
         }
       : {
-          text: `select id, name from public.programs where manager_id = $1 order by name asc`,
+          text: `select p.id, p.name
+                 from public.programs p
+                 join public.program_managers pm on pm.program_id = p.id
+                 where pm.user_id = $1
+                 order by p.name asc`,
           values: [user.id],
         };
 
@@ -210,7 +199,7 @@ export async function getProjectWithDetails(projectId: string): Promise<ProjectD
       id: string;
       program_id: string;
       program_name: string;
-      program_manager_id: string;
+      program_manager_ids: string[];
       created_by: string;
       applicant_name: string;
       applicant_email: string;
@@ -229,7 +218,9 @@ export async function getProjectWithDetails(projectId: string): Promise<ProjectD
          p.id,
          p.program_id,
          pr.name as program_name,
-         pr.manager_id as program_manager_id,
+         array(
+           select pm.user_id from public.program_managers pm where pm.program_id = pr.id
+         ) as program_manager_ids,
          p.created_by,
          u."name" as applicant_name,
          u."email" as applicant_email,
@@ -509,7 +500,7 @@ export async function getProjectWithDetails(projectId: string): Promise<ProjectD
       id: projectRow.id,
       programId: projectRow.program_id,
       programName: projectRow.program_name,
-      programManagerId: projectRow.program_manager_id,
+      programManagerIds: projectRow.program_manager_ids,
       createdBy: projectRow.created_by,
       applicantName: projectRow.applicant_name,
       applicantEmail: projectRow.applicant_email,
@@ -603,7 +594,7 @@ export async function listProjectsForDashboard(user: SessionUserLike): Promise<{
   inProgress: ProjectSummaryItem[];
   submitted: ProjectSummaryItem[];
 }> {
-  const admin = await isAdminUser(user);
+  const admin = isAdminUser(user);
   const client = await pool.connect();
   try {
     const query = admin
@@ -636,7 +627,11 @@ export async function listProjectsForDashboard(user: SessionUserLike): Promise<{
                    p.updated_at
                  from public.projects p
                  join public.programs pr on pr.id = p.program_id
-                 where p.created_by = $1 or pr.manager_id = $1
+                 where p.created_by = $1
+                   or exists (
+                     select 1 from public.program_managers pm
+                     where pm.program_id = pr.id and pm.user_id = $1
+                   )
                  order by p.updated_at desc`,
           values: [user.id],
         };

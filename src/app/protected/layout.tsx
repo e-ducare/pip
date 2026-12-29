@@ -1,7 +1,12 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { ProfileNavigation } from "@/components/profile-navigation";
+import { auth } from "@/lib/auth";
+import { isAdminUser } from "@/lib/roles";
 
-export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
+export default async function ProtectedLayout({ children }: { children: React.ReactNode }) {
+  const session = await auth.api.getSession({ headers: await headers() });
+
   return (
     <main className="min-h-screen flex flex-col items-center">
       <div className="flex-1 w-full flex flex-col items-center">
@@ -9,8 +14,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
           <div className="w-full max-w-6xl flex justify-between items-center p-3 px-5 text-sm">
             <div className="flex gap-5 items-center font-semibold">
               <Link href={"/"}>Home</Link>
-              {/* show this only if you are an admin */}
-              <Link href={"/protected/admin"}>Admin</Link>
+              {session && isAdminUser(session.user) && <Link href={"/protected/admin"}>Admin</Link>}
             </div>
             <ProfileNavigation />
           </div>

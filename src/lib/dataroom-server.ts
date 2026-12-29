@@ -15,7 +15,7 @@ import {
 import { pool } from "./db";
 import { buildDriveFolderUrl } from "./google-drive";
 import { isUuid } from "./project-validation";
-import { isAdminUser } from "./projects";
+import { isAdminUser, parseRoles } from "./roles";
 
 export type SessionUserLike = {
   id: string;
@@ -28,7 +28,7 @@ export type ProjectDataroomMeta = {
   id: string;
   programId: string;
   programName: string;
-  programManagerId: string;
+  programManagerIds: string[];
   createdBy: string;
   applicantName: string;
   applicantEmail: string;
@@ -51,16 +51,16 @@ function formatTimestamp(value: Date | string): string {
 }
 
 export async function isDataroomReviewer(user: SessionUserLike): Promise<boolean> {
-  if (await isAdminUser(user)) return true;
-  // TODO(#20/#21): Replace email domain fallback with DB role check (`board` / `legal_finance` / `admin`).
+  // Admins and the Board. The Legal & Finance Director has no role yet (#33).
+  if (parseRoles(user.role).length > 0) return true;
   return isReviewerEmail(user.email, process.env.DATAROOM_REVIEWER_EMAIL);
 }
 
 export async function canUploadToProjectDataroom(
   user: SessionUserLike,
-  project: Pick<ProjectDataroomMeta, "createdBy" | "programManagerId">,
+  project: Pick<ProjectDataroomMeta, "createdBy" | "programManagerIds">,
 ): Promise<boolean> {
-  if (user.id === project.createdBy || user.id === project.programManagerId) {
+  if (user.id === project.createdBy || project.programManagerIds.includes(user.id)) {
     return true;
   }
   return isAdminUser(user);
@@ -68,9 +68,9 @@ export async function canUploadToProjectDataroom(
 
 export async function canAccessProjectDataroom(
   user: SessionUserLike,
-  project: Pick<ProjectDataroomMeta, "createdBy" | "programManagerId">,
+  project: Pick<ProjectDataroomMeta, "createdBy" | "programManagerIds">,
 ): Promise<boolean> {
-  if (user.id === project.createdBy || user.id === project.programManagerId) {
+  if (user.id === project.createdBy || project.programManagerIds.includes(user.id)) {
     return true;
   }
   return isDataroomReviewer(user);
@@ -88,7 +88,7 @@ export async function getProjectDataroomMeta(
       id: string;
       program_id: string;
       program_name: string;
-      program_manager_id: string;
+      program_manager_ids: string[];
       created_by: string;
       applicant_name: string;
       applicant_email: string;
@@ -99,7 +99,9 @@ export async function getProjectDataroomMeta(
          p.id,
          p.program_id,
          pr.name as program_name,
-         pr.manager_id as program_manager_id,
+         array(
+           select pm.user_id from public.program_managers pm where pm.program_id = pr.id
+         ) as program_manager_ids,
          p.created_by,
          u."name" as applicant_name,
          u."email" as applicant_email,
@@ -119,7 +121,7 @@ export async function getProjectDataroomMeta(
       id: row.id,
       programId: row.program_id,
       programName: row.program_name,
-      programManagerId: row.program_manager_id,
+      programManagerIds: row.program_manager_ids,
       createdBy: row.created_by,
       applicantName: row.applicant_name,
       applicantEmail: row.applicant_email,

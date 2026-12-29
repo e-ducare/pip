@@ -9,7 +9,8 @@ import {
   SPONSORSHIP_HEADER_FIELD_KEYS,
   type SponsorshipHeaderFieldKey,
 } from "@/lib/project-validation";
-import { getProjectWithDetails, isAdminUser } from "@/lib/projects";
+import { getProjectWithDetails } from "@/lib/projects";
+import { isAdminUser } from "@/lib/roles";
 import { InfrastructureForm } from "../new/infrastructure-form";
 import { SponsorshipForm } from "../new/sponsorship-form";
 import { ApplicantRevisionView } from "./feedback-infrastructure-applicant/applicant-revision-view";
@@ -46,9 +47,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     notFound();
   }
 
-  const admin = await isAdminUser(session.user);
+  const admin = isAdminUser(session.user);
   const isOwner = session.user.id === project.createdBy;
-  const isProgramManager = session.user.id === project.programManagerId;
+  const isProgramManager = project.programManagerIds.includes(session.user.id);
 
   if (!admin && !isOwner && !isProgramManager) {
     return (

@@ -4,10 +4,10 @@ Status: decided 2026-10-31. Work is split into the tasks at the end.
 
 ## Decisions
 
-1. Admins can invite any email address. Field program managers use their own addresses.
+1. Admins can invite only `@e-ducare.org` addresses, Program Managers included.
 2. Sign-up is closed. The app is invite-only.
 3. Global roles are `admin` and `board`. #11 adds stage-owner roles.
-4. Every table name is plural snake_case, Better Auth's included.
+4. App tables are plural snake_case. Better Auth's tables keep their default names and camelCase columns. Renaming them lost: app queries read `public."user"` directly, and previews share the production database, so a rename breaks every deploy still on the old names.
 5. The migration drops the test submission.
 
 ## Requirements
@@ -45,17 +45,17 @@ Access comes from two separate places:
 
 A new role such as `marketing_director` is one more string in the role list. The role column is text, so adding a role needs no migration.
 
-Every person is a `users` row, including people who haven't accepted their invite. So `program_managers.user_id` can point at an invited manager before they have a password.
+Every person is a `user` row, including people who haven't accepted their invite. So `program_managers.user_id` can point at an invited manager before they have a password.
 
 Status is derived from existing columns, not stored:
 
-- Removed: `users.banned` is true.
-- Invite pending: the user has no `credential` row in `accounts`, meaning they never set a password.
+- Removed: `user.banned` is true.
+- Invite pending: the user has no `credential` row in `account`, meaning they never set a password.
 - Active: everyone else.
 
 ## Better Auth admin plugin
 
-Use the [admin plugin](https://www.better-auth.com/docs/plugins/admin). It adds `role`, `banned`, `banReason`, and `banExpires` to the user, and `impersonatedBy` to the session. It provides `createUser`, `setRole`, `banUser`, `unbanUser`, `listUsers`, and impersonation. It stores several roles comma-separated, as in `admin,board`. Its `schema` option maps these fields to snake_case columns.
+Use the [admin plugin](https://www.better-auth.com/docs/plugins/admin). It adds `role`, `banned`, `banReason`, and `banExpires` to the user, and `impersonatedBy` to the session. It provides `createUser`, `setRole`, `banUser`, `unbanUser`, `listUsers`, and impersonation. It stores several roles comma-separated, as in `admin,board`. Its HTTP endpoints for changing users are disabled, because they skip the rules in the server actions, such as the email domain.
 
 I checked these in the better-auth 1.7.4 source:
 
@@ -73,7 +73,7 @@ One server function serves both the users page and the programs page:
 1. Lowercase the email.
 2. If a user with that email exists, the users page answers "already a user, edit them instead". The programs page adds them as a manager and sends nothing.
 3. Otherwise, call `auth.api.createUser({ email, name, role })` without a password.
-4. Create a set-password token valid for 7 days and email the link. The link passes through Better Auth's `/reset-password/:token` endpoint to the existing `/auth/reset-password` page.
+4. Create a set-password token valid for 7 days and email a link to the existing `/auth/reset-password` page.
 5. "Resend invite" on a pending user repeats step 4.
 
 Step 4 writes the token with `(await auth.$context).internalAdapter.createVerificationValue`, using Better Auth's `reset-password:<token>` identifier. The reason: `resetPasswordTokenExpiresIn` is global, and a 1-hour invite is too short for field staff. The identifier format is internal to Better Auth, so an integration test runs invite, set password, and log in. A Better Auth upgrade that changes the format fails that test.
@@ -84,24 +84,17 @@ Sign-up closes (`emailAndPassword.disableSignUp`), and the sign-up page and link
 
 ## Tables
 
-Naming rule: plural, lowercase snake_case, `id` primary keys.
+Naming rule for app tables: plural, lowercase snake_case, `id` primary keys.
 
-Better Auth's tables are renamed in place, so the 3 users and their sessions survive. `src/lib/auth.ts` maps each model and field with `modelName` and `fields`.
-
-| Better Auth model | Table           | Renamed columns                                                                                                                                                        |
-| ----------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| user              | `users`         | `email_verified`, `created_at`, `updated_at`, new `role`, `banned`, `ban_reason`, `ban_expires`                                                                        |
-| session           | `sessions`      | `expires_at`, `ip_address`, `user_agent`, `user_id`, `created_at`, `updated_at`, new `impersonated_by`                                                                 |
-| account           | `accounts`      | `account_id`, `provider_id`, `user_id`, `access_token`, `refresh_token`, `id_token`, `access_token_expires_at`, `refresh_token_expires_at`, `created_at`, `updated_at` |
-| verification      | `verifications` | `expires_at`, `created_at`, `updated_at`                                                                                                                               |
+A program can have several rows in `program_managers`. The program form edits one, the longest-standing, and keeps the others.
 
 App tables replace the three dashboard tables:
 
 ```text
 programs          id uuid pk, name text not null unique, created_at
-program_managers  program_id uuid → programs on delete cascade, user_id text → users on delete cascade,
+program_managers  program_id uuid → programs on delete cascade, user_id text → "user" on delete cascade,
                   created_at; pk (program_id, user_id); index on user_id
-projects          id uuid pk, program_id uuid not null → programs, created_by text not null → users,
+projects          id uuid pk, program_id uuid not null → programs, created_by text not null → "user",
                   situation, risk, goal, mission_adherence, change, sustainability, additional_info,
                   created_at, updated_at; indexes on program_id and created_by
 beneficiaries     id uuid pk, project_id uuid not null → projects on delete cascade,
@@ -120,7 +113,7 @@ These wait for their own features: project status and review feedback (#10), sta
 
 ## Release order
 
-Worker Previews share the production database. Once the Better Auth rename runs, every deploy still on the old names fails auth, including `main` and open preview branches. Apply the migration when the auth task merges to `main`, then rebase open branches.
+Worker Previews share the production database. The roles migration only adds columns, and the code needs them, so apply it before deploying. The `program_managers` migration drops `programs.manager_id`, so deploys that still read that column fail on programs and projects until they are updated.
 
 Between the app-tables task and "Projects belong to a program", submitting a project fails, because a project needs a program. Nobody submits real projects yet, so this gap is acceptable.
 

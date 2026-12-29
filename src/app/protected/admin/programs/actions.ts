@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { isUuid } from "@/lib/project-validation";
+import { getAdmin } from "../session";
 import type { ManagerInput, Result } from "../types";
 
 const fail = (error: string): Result => ({ ok: false, error });
@@ -22,15 +21,19 @@ function getPgCode(error: unknown): string | undefined {
   return undefined;
 }
 
-/** Creates a program, or updates an existing one when id is set. */
+/**
+ * Creates a program, or updates an existing one when id is set.
+ *
+ * The form edits one manager, the first that listPrograms returns. Saving replaces only that
+ * one and keeps any others.
+ */
 export async function saveProgram(input: {
   id?: string;
   name: string;
   manager: ManagerInput;
 }): Promise<Result> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
-    return fail("Please sign in again to manage programs.");
+  if (!(await getAdmin())) {
+    return fail("Only admins can manage programs.");
   }
 
   const name = input.name.trim();
@@ -46,14 +49,15 @@ export async function saveProgram(input: {
 
   const client = await pool.connect();
   try {
+    await client.query("BEGIN");
     const managerQuery =
       "userId" in input.manager
         ? {
-            text: `select id from public."user" where id = $1`,
+            text: `select id from public."user" where id = $1 and banned is not true`,
             values: [input.manager.userId],
           }
         : {
-            text: `select id from public."user" where lower(email) = lower($1)`,
+            text: `select id from public."user" where lower(email) = lower($1) and banned is not true`,
             values: [input.manager.email.trim()],
           };
 
@@ -63,31 +67,59 @@ export async function saveProgram(input: {
     );
     const managerId = managerResult.rows[0]?.id;
     if (!managerId) {
+      await client.query("ROLLBACK");
       return fail("Selected program manager was not found.");
     }
 
     if (input.id) {
       const updated = await client.query<{ id: string }>(
         `update public.programs
-         set name = $1, manager_id = $2, updated_at = now()
-         where id = $3
+         set name = $1, updated_at = now()
+         where id = $2
          returning id`,
-        [name, managerId, input.id],
+        [name, input.id],
       );
       if (updated.rowCount === 0) {
+        await client.query("ROLLBACK");
         return fail("Program not found.");
+      }
+      const current = await client.query<{ user_id: string; created_at: Date }>(
+        `select user_id, created_at from public.program_managers
+         where program_id = $1
+         order by created_at, user_id
+         limit 1`,
+        [input.id],
+      );
+      const replaced = current.rows[0];
+      if (replaced?.user_id !== managerId) {
+        await client.query(
+          `delete from public.program_managers where program_id = $1 and user_id = $2`,
+          [input.id, replaced?.user_id],
+        );
+        // Taking over created_at keeps the new manager first.
+        await client.query(
+          `insert into public.program_managers (program_id, user_id, created_at)
+           values ($1, $2, coalesce($3, now()))
+           on conflict (program_id, user_id) do update set created_at = excluded.created_at`,
+          [input.id, managerId, replaced?.created_at],
+        );
       }
     } else {
       await client.query(
-        `insert into public.programs (name, manager_id)
-         values ($1, $2)`,
+        `with program as (
+           insert into public.programs (name) values ($1) returning id
+         )
+         insert into public.program_managers (program_id, user_id)
+         select id, $2 from program`,
         [name, managerId],
       );
     }
+    await client.query("COMMIT");
 
     revalidateProgramRoutes();
     return { ok: true };
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     if (getPgCode(error) === "23505") {
       return fail("A program with this name already exists.");
     }
@@ -99,9 +131,8 @@ export async function saveProgram(input: {
 
 /** Deletes a program that has no associated projects. */
 export async function deleteProgram(programId: string): Promise<Result> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
-    return fail("Please sign in again to manage programs.");
+  if (!(await getAdmin())) {
+    return fail("Only admins can manage programs.");
   }
   if (!isUuid(programId)) {
     return fail("Invalid program.");
