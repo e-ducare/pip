@@ -7,12 +7,15 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   CURRENCY_META,
+  NARRATIVE_FIELD_KEYS,
+  SPONSORSHIP_BASE_HEADER_FIELD_KEYS,
   SPONSORSHIP_COST_KEYS,
   SPONSORSHIP_COST_LABELS,
   SPONSORSHIP_HEADER_FIELD_KEYS,
   SPONSORSHIP_HEADER_FIELD_LABELS,
   formatDateDDMMYYYY,
   isAllowedCurrencyInput,
+  type NarrativeFieldKey,
   type ProjectCurrency,
   type SponsorshipHeaderFieldKey,
 } from "@/lib/project-validation";
@@ -88,10 +91,16 @@ export function SponsorshipRevisionView({
   const router = useRouter();
   const isConnected = Boolean(projectId);
 
-  const initialHeader = {
+  const initialHeader: Record<SponsorshipHeaderFieldKey, string> = {
     title: meta.title,
     location: meta.location,
     projectDurationMonths: meta.projectDurationMonths ? String(meta.projectDurationMonths) : "",
+    situation: meta.situation,
+    risk: meta.risk,
+    goal: meta.goal,
+    mission: meta.mission,
+    change: meta.change,
+    sustainability: meta.sustainability,
   };
 
   const [headerValues, setHeaderValues] = useState(initialHeader);
@@ -128,6 +137,24 @@ export function SponsorshipRevisionView({
       headerValues.projectDurationMonths.trim().length > 0 &&
       Number(headerValues.projectDurationMonths) >= 1 &&
       headerValues.projectDurationMonths.trim() !== initialHeader.projectDurationMonths.trim(),
+    situation:
+      headerValues.situation.trim().length > 0 &&
+      headerValues.situation.trim() !== initialHeader.situation.trim(),
+    risk:
+      headerValues.risk.trim().length > 0 &&
+      headerValues.risk.trim() !== initialHeader.risk.trim(),
+    goal:
+      headerValues.goal.trim().length > 0 &&
+      headerValues.goal.trim() !== initialHeader.goal.trim(),
+    mission:
+      headerValues.mission.trim().length > 0 &&
+      headerValues.mission.trim() !== initialHeader.mission.trim(),
+    change:
+      headerValues.change.trim().length > 0 &&
+      headerValues.change.trim() !== initialHeader.change.trim(),
+    sustainability:
+      headerValues.sustainability.trim().length > 0 &&
+      headerValues.sustainability.trim() !== initialHeader.sustainability.trim(),
   };
 
   const flaggedHeaders = SPONSORSHIP_HEADER_FIELD_KEYS.filter(isHeaderFlagged);
@@ -170,6 +197,11 @@ export function SponsorshipRevisionView({
     if (isHeaderFlagged("location")) payload.location = headerValues.location.trim();
     if (isHeaderFlagged("projectDurationMonths")) {
       payload.projectDurationMonths = headerValues.projectDurationMonths.trim();
+    }
+    for (const key of NARRATIVE_FIELD_KEYS) {
+      if (isHeaderFlagged(key)) {
+        payload[key] = headerValues[key].trim();
+      }
     }
     payload.deletedStudentIds = [...deletedStudentIds];
     payload.students = students
@@ -404,7 +436,7 @@ export function SponsorshipRevisionView({
             note="Approved fields and currency are locked. Update only the fields marked Changes requested."
           />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {SPONSORSHIP_HEADER_FIELD_KEYS.map((key) => {
+            {SPONSORSHIP_BASE_HEADER_FIELD_KEYS.map((key) => {
               const editable = isHeaderFlagged(key);
               const updated = headerEdited[key];
               return (
@@ -454,11 +486,56 @@ export function SponsorshipRevisionView({
           </div>
         </section>
 
+        {/* Narrative Overview Fields */}
+        <section aria-labelledby="revision-narrative-fields">
+          <SectionHeading
+            id="revision-narrative-fields"
+            number="02"
+            title="Project Overview"
+            note="Approved sections are locked. Update only the fields marked Changes requested."
+          />
+          <div className="space-y-4">
+            {NARRATIVE_FIELD_KEYS.map((key: NarrativeFieldKey) => {
+              const editable = isHeaderFlagged(key);
+              const updated = headerEdited[key];
+              const rows = key === "mission" || key === "sustainability" ? 4 : 3;
+              return (
+                <article
+                  key={key}
+                  id={`header-${key}`}
+                  className="scroll-mt-6 rounded-xl border border-grey-mid bg-gallifrey p-5"
+                >
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor={`rev-${key}`}
+                      className="text-sm font-semibold tracking-tight text-body"
+                    >
+                      {SPONSORSHIP_HEADER_FIELD_LABELS[key]}
+                    </label>
+                    <StatusBadge status={badgeStatusFor(editable, updated)} />
+                  </div>
+                  {editable && <ReviewerNote feedback={headerFeedback[key]} />}
+                  <textarea
+                    id={`rev-${key}`}
+                    rows={rows}
+                    value={headerValues[key]}
+                    readOnly={!editable}
+                    onChange={(event) =>
+                      setHeaderValues((prev) => ({ ...prev, [key]: event.target.value }))
+                    }
+                    className={cn(headerInputClass(editable, updated), "min-h-22 resize-y py-3")}
+                  />
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Sponsored Students Table with Inline Rejection Callout Row Below Each Rejected Row */}
         <section aria-labelledby="revision-students-table">
           <SectionHeading
             id="revision-students-table"
-            number="02"
+            number="03"
             title={`Sponsored Students (${students.length - deletedStudentIds.size})`}
             note="Edit or delete rejected rows below. Approved rows are locked; new rows cannot be added during revision."
           />

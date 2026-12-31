@@ -8,6 +8,14 @@ import {
 
 const S1 = "11111111-1111-4111-8111-111111111111";
 const S2 = "22222222-2222-4222-8222-222222222222";
+const APPROVED_NARRATIVE_DECISIONS = {
+  situation: { status: "approved", feedback: "" },
+  risk: { status: "approved", feedback: "" },
+  goal: { status: "approved", feedback: "" },
+  mission: { status: "approved", feedback: "" },
+  change: { status: "approved", feedback: "" },
+  sustainability: { status: "approved", feedback: "" },
+};
 
 describe("validateSponsorshipReviewSubmission", () => {
   it("approves when all header fields and student rows are approved", () => {
@@ -17,6 +25,7 @@ describe("validateSponsorshipReviewSubmission", () => {
           title: { status: "approved", feedback: "" },
           location: { status: "approved", feedback: "" },
           projectDurationMonths: { status: "approved", feedback: "" },
+          ...APPROVED_NARRATIVE_DECISIONS,
         },
         studentDecisions: {
           [S1]: { status: "approved", feedback: "" },
@@ -31,7 +40,7 @@ describe("validateSponsorshipReviewSubmission", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.outcome).toBe("approved");
-    expect(result.data.headerItems).toHaveLength(3);
+    expect(result.data.headerItems).toHaveLength(9);
     expect(result.data.studentItems).toHaveLength(2);
   });
 
@@ -41,6 +50,7 @@ describe("validateSponsorshipReviewSubmission", () => {
         headerDecisions: {
           location: { status: "approved", feedback: "" },
           projectDurationMonths: { status: "approved", feedback: "" },
+          ...APPROVED_NARRATIVE_DECISIONS,
         },
         studentDecisions: {
           [S2]: { status: "changes_requested", feedback: "Please verify school fee." },
@@ -76,6 +86,7 @@ describe("validateSponsorshipReviewSubmission", () => {
           title: { status: "approved", feedback: "" },
           location: { status: "approved", feedback: "" },
           projectDurationMonths: { status: "approved", feedback: "" },
+          ...APPROVED_NARRATIVE_DECISIONS,
         },
         studentDecisions: {
           [S1]: { status: "changes_requested", feedback: "   " },
@@ -128,12 +139,16 @@ describe("validateSponsorshipReviewDraft", () => {
 
 describe("validateSponsorshipRevision", () => {
   it("allows editing and deleting rejected rows while rejecting unauthorized student IDs", () => {
-    const allowedHeaders = new Set<SponsorshipHeaderFieldKey>(["projectDurationMonths"]);
+    const allowedHeaders = new Set<SponsorshipHeaderFieldKey>([
+      "projectDurationMonths",
+      "situation",
+    ]);
     const allowedStudents = new Set([S1, S2]);
 
     const okResult = validateSponsorshipRevision(
       {
         projectDurationMonths: "10",
+        situation: "Updated situation overview.",
         deletedStudentIds: [S2],
         students: [
           {
@@ -159,8 +174,20 @@ describe("validateSponsorshipRevision", () => {
     expect(okResult.ok).toBe(true);
     if (!okResult.ok) return;
     expect(okResult.data.projectDurationMonths).toBe(10);
+    expect(okResult.data.situation).toBe("Updated situation overview.");
     expect(okResult.data.deletedStudentIds).toEqual([S2]);
     expect(okResult.data.updatedStudents).toHaveLength(1);
+
+    const emptyNarrative = validateSponsorshipRevision(
+      { situation: "   " },
+      new Set<SponsorshipHeaderFieldKey>(["situation"]),
+      new Set(),
+      "submitted",
+    );
+    expect(emptyNarrative).toEqual({
+      ok: false,
+      error: "The situation cannot be empty.",
+    });
 
     const badDelete = validateSponsorshipRevision(
       { deletedStudentIds: ["33333333-3333-4333-8333-333333333333"] },

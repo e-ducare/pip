@@ -193,8 +193,10 @@ describe.skipIf(!databaseURL)("Admin users and programs with isolated Postgres",
 
   it("refuses everyone who is not an admin", async () => {
     await activeUser("board@e-ducare.org", ["board"]);
+    await activeUser("pm@e-ducare.org", ["program_manager"]);
     const boardCookie = cookieOf(await signIn("board@e-ducare.org"));
-    for (const cookie of [boardCookie, ""]) {
+    const pmCookie = cookieOf(await signIn("pm@e-ducare.org"));
+    for (const cookie of [boardCookie, pmCookie, ""]) {
       mocks.cookie = cookie;
       const results = [
         await users.inviteUser({ name: "New", email: "new@e-ducare.org", roles: ["admin"] }),
@@ -222,11 +224,20 @@ describe.skipIf(!databaseURL)("Admin users and programs with isolated Postgres",
   });
 
   it("replaces the first program manager and keeps the others", async () => {
-    const second = await activeUser("second@e-ducare.org", []);
-    const third = await activeUser("third@e-ducare.org", []);
+    const first = await activeUser("first@e-ducare.org", ["program_manager"]);
+    const second = await activeUser("second@e-ducare.org", ["program_manager"]);
+    const third = await activeUser("third@e-ducare.org", ["program_manager"]);
+    const { listAvailableManagers } = await import("@/app/protected/admin/programs/data");
     const emails = async () => (await listPrograms())[0]?.managers.map(({ email }) => email);
 
-    expect(await programs.saveProgram({ name: "One", manager: { userId: adminId } })).toEqual({
+    expect(
+      (await listAvailableManagers()).map(({ email }) => email).sort(),
+    ).toEqual(["first@e-ducare.org", "second@e-ducare.org", "third@e-ducare.org"]);
+    expect(await programs.saveProgram({ name: "Rejected", manager: { userId: adminId } })).toMatchObject(
+      { ok: false },
+    );
+
+    expect(await programs.saveProgram({ name: "One", manager: { userId: first } })).toEqual({
       ok: true,
     });
     const { id } = (await listPrograms())[0]!;
@@ -234,10 +245,10 @@ describe.skipIf(!databaseURL)("Admin users and programs with isolated Postgres",
       id,
       second,
     ]);
-    expect(await emails()).toEqual(["admin@e-ducare.org", "second@e-ducare.org"]);
+    expect(await emails()).toEqual(["first@e-ducare.org", "second@e-ducare.org"]);
 
-    await programs.saveProgram({ id, name: "Renamed", manager: { userId: adminId } });
-    expect(await emails()).toEqual(["admin@e-ducare.org", "second@e-ducare.org"]);
+    await programs.saveProgram({ id, name: "Renamed", manager: { userId: first } });
+    expect(await emails()).toEqual(["first@e-ducare.org", "second@e-ducare.org"]);
     await programs.saveProgram({ id, name: "Renamed", manager: { userId: third } });
     expect(await emails()).toEqual(["third@e-ducare.org", "second@e-ducare.org"]);
     await programs.saveProgram({ id, name: "Renamed", manager: { userId: second } });

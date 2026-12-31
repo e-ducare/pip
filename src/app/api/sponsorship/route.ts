@@ -7,7 +7,7 @@ import {
   isUuid,
   validateSponsorshipSubmission,
 } from "@/lib/project-validation";
-import { isAdminUser } from "@/lib/roles";
+import { isAdminUser, isProgramManagerUser } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -46,6 +46,7 @@ export async function POST(request: Request) {
 
   const submission = validated.data;
   const admin = isAdminUser(session.user);
+  const isProgramManager = isProgramManagerUser(session.user);
 
   // Fetch latest FX rates (force fresh fetch on final submit, cached 24h on Save & Exit).
   const fx = await getExchangeRates(submission.currency, { forceRefresh: !isSaveAndExit });
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!admin && !program.is_manager) {
+    if (!admin && !(isProgramManager && program.is_manager)) {
       await client.query("ROLLBACK");
       return Response.json(
         { ok: false, error: "You are not authorized to submit projects for this program." },
@@ -112,7 +113,11 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      if (!admin && existing.created_by !== session.user.id && !program.is_manager) {
+      if (
+        !admin &&
+        existing.created_by !== session.user.id &&
+        !(isProgramManager && program.is_manager)
+      ) {
         await client.query("ROLLBACK");
         return Response.json(
           { ok: false, error: "You do not have permission to edit this project." },
@@ -190,16 +195,26 @@ export async function POST(request: Request) {
 
     await client.query(
       `insert into public.sponsorship_requests
-        (project_id, project_duration_months, fx_rate_to_usd, fx_rate_to_eur, fx_rate_locked_at,
+        (project_id, project_duration_months,
+         situation, risk, goal, mission_adherence, change, sustainability,
+         fx_rate_to_usd, fx_rate_to_eur, fx_rate_locked_at,
          total_local, total_usd, monthly_usd, total_eur, monthly_eur)
-       values ($1, $2, $3, $4, case when $10 = 'submitted' then now() else null end,
-               $5, $6, $7, $8, $9)
+       values ($1, $2,
+               $3, $4, $5, $6, $7, $8,
+               $9, $10, case when $16 = 'submitted' then now() else null end,
+               $11, $12, $13, $14, $15)
        on conflict (project_id) do update
        set project_duration_months = excluded.project_duration_months,
+           situation = excluded.situation,
+           risk = excluded.risk,
+           goal = excluded.goal,
+           mission_adherence = excluded.mission_adherence,
+           change = excluded.change,
+           sustainability = excluded.sustainability,
            fx_rate_to_usd = excluded.fx_rate_to_usd,
            fx_rate_to_eur = excluded.fx_rate_to_eur,
            fx_rate_locked_at = case
-             when $10 = 'submitted' then coalesce(public.sponsorship_requests.fx_rate_locked_at, now())
+             when $16 = 'submitted' then coalesce(public.sponsorship_requests.fx_rate_locked_at, now())
              else public.sponsorship_requests.fx_rate_locked_at
            end,
            total_local = excluded.total_local,
@@ -210,6 +225,12 @@ export async function POST(request: Request) {
       [
         projectId,
         submission.projectDurationMonths,
+        submission.situation,
+        submission.risk,
+        submission.goal,
+        submission.mission,
+        submission.change,
+        submission.sustainability,
         fx.rateToUsd,
         fx.rateToEur,
         totals.totalLocal,

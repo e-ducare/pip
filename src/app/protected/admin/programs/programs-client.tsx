@@ -575,7 +575,9 @@ export default function ProgramsClient({
                         );
                       })
                     ) : (
-                      <li className="px-3 py-2 text-sm text-grey-ink">No users found.</li>
+                      <li className="px-3 py-2 text-sm text-grey-ink">
+                        No users with the program_manager role found.
+                      </li>
                     )}
                   </ul>
                 )}

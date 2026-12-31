@@ -36,10 +36,17 @@ export const CURRENCY_META: Record<
   EUR: { label: "Euro (EUR)", placeholder: "€ 0.00", step: "0.01", decimals: 2 },
 };
 
-export const SPONSORSHIP_HEADER_FIELD_KEYS = [
+export const SPONSORSHIP_BASE_HEADER_FIELD_KEYS = [
   "title",
   "location",
   "projectDurationMonths",
+] as const;
+
+export type SponsorshipBaseHeaderFieldKey = (typeof SPONSORSHIP_BASE_HEADER_FIELD_KEYS)[number];
+
+export const SPONSORSHIP_HEADER_FIELD_KEYS = [
+  ...SPONSORSHIP_BASE_HEADER_FIELD_KEYS,
+  ...NARRATIVE_FIELD_KEYS,
 ] as const;
 
 export type SponsorshipHeaderFieldKey = (typeof SPONSORSHIP_HEADER_FIELD_KEYS)[number];
@@ -48,6 +55,12 @@ export const SPONSORSHIP_HEADER_FIELD_LABELS: Record<SponsorshipHeaderFieldKey, 
   title: "Project Name",
   location: "Location",
   projectDurationMonths: "Project Duration (months)",
+  situation: "The situation",
+  risk: "The risk",
+  goal: "The goal",
+  mission: "E-ducare's mission adherence",
+  change: "What are we changing",
+  sustainability: "Sustainability / compliance",
 };
 
 export type ValidatedSponsorshipHeaderReviewItem = {
@@ -78,6 +91,12 @@ export type ValidatedSponsorshipRevisionData = {
   title?: string;
   location?: string;
   projectDurationMonths?: number | null;
+  situation?: string;
+  risk?: string;
+  goal?: string;
+  mission?: string;
+  change?: string;
+  sustainability?: string;
   updatedStudents: ValidatedSponsorshipStudentUpdate[];
   deletedStudentIds: string[];
 };
@@ -149,6 +168,12 @@ export type ValidatedSponsorshipSubmission = {
   location: string;
   currency: ProjectCurrency;
   projectDurationMonths: number | null;
+  situation: string;
+  risk: string;
+  goal: string;
+  mission: string;
+  change: string;
+  sustainability: string;
   students: ValidatedSponsorshipStudent[];
 };
 
@@ -736,6 +761,15 @@ export function validateSponsorshipSubmission(
     return { ok: false, error: "Enter a Project Duration (in months, at least 1)." };
   }
 
+  const narrativeValues = {} as Record<NarrativeFieldKey, string>;
+  for (const fieldKey of NARRATIVE_FIELD_KEYS) {
+    const value = readTrimmedString(body[fieldKey]);
+    if (mode === "submitted" && !value) {
+      return { ok: false, error: `Please complete "${NARRATIVE_FIELD_LABELS[fieldKey]}".` };
+    }
+    narrativeValues[fieldKey] = value;
+  }
+
   const rawStudents = body.students;
   if (rawStudents !== undefined && rawStudents !== null && !Array.isArray(rawStudents)) {
     return { ok: false, error: "Students must be a list." };
@@ -782,6 +816,7 @@ export function validateSponsorshipSubmission(
       location,
       currency: rawCurrency,
       projectDurationMonths,
+      ...narrativeValues,
       students,
     },
   };
@@ -1142,6 +1177,17 @@ export function validateSponsorshipRevision(
         return { ok: false, error: "Project Duration must be a whole number of at least 1 month." };
       }
       result.projectDurationMonths = parsedDuration;
+    }
+  }
+
+  for (const fieldKey of NARRATIVE_FIELD_KEYS) {
+    if (!allowedHeaderKeys.has(fieldKey)) continue;
+    const value = readTrimmedString(body[fieldKey]);
+    if (!value && mode === "submitted") {
+      return { ok: false, error: `${NARRATIVE_FIELD_LABELS[fieldKey]} cannot be empty.` };
+    }
+    if (value || Object.prototype.hasOwnProperty.call(body, fieldKey)) {
+      result[fieldKey] = value;
     }
   }
 

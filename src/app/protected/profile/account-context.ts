@@ -1,4 +1,6 @@
-export type AccountRoleId = "admin" | "board";
+import type { Role } from "@/lib/roles";
+
+export type AccountRoleId = Role;
 
 export type AccountContext = {
   roles: AccountRoleId[];

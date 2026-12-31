@@ -113,8 +113,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return Response.json({ ok: false, error: validated.error }, { status: 400 });
     }
 
-    const { title, location, projectDurationMonths, updatedStudents, deletedStudentIds } =
-      validated.data;
+    const {
+      title,
+      location,
+      projectDurationMonths,
+      situation,
+      risk,
+      goal,
+      mission,
+      change,
+      sustainability,
+      updatedStudents,
+      deletedStudentIds,
+    } = validated.data;
 
     // 1. Update only allowed header fields (currency is intentionally fixed after submit)
     if (title !== undefined || location !== undefined) {
@@ -291,24 +302,43 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       );
     }
 
+    const requestUpdates: string[] = [
+      "project_duration_months = $1",
+      "total_local = $2",
+      "total_usd = $3",
+      "monthly_usd = $4",
+      "total_eur = $5",
+      "monthly_eur = $6",
+    ];
+    const requestValues: unknown[] = [
+      effectiveDuration,
+      totals.totalLocal,
+      totals.totalUsd,
+      totals.monthlyUsd,
+      totals.totalEur,
+      totals.monthlyEur,
+    ];
+    const narrativeColumnPairs: Array<[string, string | undefined]> = [
+      ["situation", situation],
+      ["risk", risk],
+      ["goal", goal],
+      ["mission_adherence", mission],
+      ["change", change],
+      ["sustainability", sustainability],
+    ];
+    for (const [column, value] of narrativeColumnPairs) {
+      if (value !== undefined) {
+        requestValues.push(value);
+        requestUpdates.push(`${column} = $${requestValues.length}`);
+      }
+    }
+    requestValues.push(projectId);
+
     await client.query(
       `update public.sponsorship_requests
-       set project_duration_months = $1,
-           total_local = $2,
-           total_usd = $3,
-           monthly_usd = $4,
-           total_eur = $5,
-           monthly_eur = $6
-       where project_id = $7`,
-      [
-        effectiveDuration,
-        totals.totalLocal,
-        totals.totalUsd,
-        totals.monthlyUsd,
-        totals.totalEur,
-        totals.monthlyEur,
-        projectId,
-      ],
+       set ${requestUpdates.join(",\n           ")}
+       where project_id = $${requestValues.length}`,
+      requestValues,
     );
 
     if (isSaveAndExit) {

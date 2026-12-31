@@ -27,6 +27,11 @@ const roleDetails: Record<
     description:
       "Reviews project information and funding decisions across programs.",
   },
+  program_manager: {
+    label: "Program Manager",
+    description:
+      "Creates and submits infrastructure projects, sponsorship projects, and dataroom submissions for assigned programs.",
+  },
 };
 
 function formatMemberSince(value: string | Date | undefined) {
@@ -110,7 +115,7 @@ export function AccountContextCard({
               <div className="space-y-1">
                 <p className="text-sm font-medium">No roles</p>
                 <p className="text-sm text-muted-foreground">
-                  Neither the Admin nor Board role is assigned to your
+                  No Admin, Board, or Program Manager role is assigned to your
                   account.
                 </p>
               </div>

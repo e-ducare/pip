@@ -15,7 +15,7 @@ import {
 import { pool } from "./db";
 import { buildDriveFolderUrl } from "./google-drive";
 import { isUuid } from "./project-validation";
-import { isAdminUser, parseRoles } from "./roles";
+import { hasDataroomReviewerRole, isAdminUser, isProgramManagerUser } from "./roles";
 
 export type SessionUserLike = {
   id: string;
@@ -52,7 +52,7 @@ function formatTimestamp(value: Date | string): string {
 
 export async function isDataroomReviewer(user: SessionUserLike): Promise<boolean> {
   // Admins and the Board. The Legal & Finance Director has no role yet (#33).
-  if (parseRoles(user.role).length > 0) return true;
+  if (hasDataroomReviewerRole(user)) return true;
   return isReviewerEmail(user.email, process.env.DATAROOM_REVIEWER_EMAIL);
 }
 
@@ -60,17 +60,20 @@ export async function canUploadToProjectDataroom(
   user: SessionUserLike,
   project: Pick<ProjectDataroomMeta, "createdBy" | "programManagerIds">,
 ): Promise<boolean> {
-  if (user.id === project.createdBy || project.programManagerIds.includes(user.id)) {
+  if (isAdminUser(user) || user.id === project.createdBy) {
     return true;
   }
-  return isAdminUser(user);
+  return isProgramManagerUser(user) && project.programManagerIds.includes(user.id);
 }
 
 export async function canAccessProjectDataroom(
   user: SessionUserLike,
   project: Pick<ProjectDataroomMeta, "createdBy" | "programManagerIds">,
 ): Promise<boolean> {
-  if (user.id === project.createdBy || project.programManagerIds.includes(user.id)) {
+  if (user.id === project.createdBy) {
+    return true;
+  }
+  if (isProgramManagerUser(user) && project.programManagerIds.includes(user.id)) {
     return true;
   }
   return isDataroomReviewer(user);

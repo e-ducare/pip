@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isAdminUser } from "./roles";
+import { isAdminUser, isProgramManagerUser } from "./roles";
 import { pool } from "./db";
 import {
   isUuid,
@@ -66,6 +66,12 @@ export type SponsorshipStudentRecord = {
 
 export type SponsorshipRequestRecord = {
   projectDurationMonths: number | null;
+  situation: string;
+  risk: string;
+  goal: string;
+  mission: string;
+  change: string;
+  sustainability: string;
   fxRateToUsd: string | null;
   fxRateToEur: string | null;
   fxRateLockedAt: string | null;
@@ -83,6 +89,7 @@ export type ProjectSummaryItem = {
   projectType: ProjectType;
   title: string;
   status: ProjectStatus;
+  isFullyApproved: boolean;
   createdAt: string;
   submittedAt: string | null;
   updatedAt: string;
@@ -167,6 +174,9 @@ type SessionUserLike = {
 
 export async function listProgramsForUser(user: SessionUserLike): Promise<ProgramOption[]> {
   const admin = isAdminUser(user);
+  if (!admin && !isProgramManagerUser(user)) {
+    return [];
+  }
   const client = await pool.connect();
   try {
     const query = admin
@@ -318,6 +328,12 @@ export async function getProjectWithDetails(projectId: string): Promise<ProjectD
       ),
       client.query<{
         project_duration_months: number | null;
+        situation: string;
+        risk: string;
+        goal: string;
+        mission_adherence: string;
+        change: string;
+        sustainability: string;
         fx_rate_to_usd: string | null;
         fx_rate_to_eur: string | null;
         fx_rate_locked_at: Date | string | null;
@@ -329,6 +345,12 @@ export async function getProjectWithDetails(projectId: string): Promise<ProjectD
       }>(
         `select
            project_duration_months,
+           situation,
+           risk,
+           goal,
+           mission_adherence,
+           change,
+           sustainability,
            fx_rate_to_usd::text as fx_rate_to_usd,
            fx_rate_to_eur::text as fx_rate_to_eur,
            fx_rate_locked_at,
@@ -529,6 +551,12 @@ export async function getProjectWithDetails(projectId: string): Promise<ProjectD
       sponsorship: sponsorshipRow
         ? {
             projectDurationMonths: sponsorshipRow.project_duration_months,
+            situation: sponsorshipRow.situation,
+            risk: sponsorshipRow.risk,
+            goal: sponsorshipRow.goal,
+            mission: sponsorshipRow.mission_adherence,
+            change: sponsorshipRow.change,
+            sustainability: sponsorshipRow.sustainability,
             fxRateToUsd: sponsorshipRow.fx_rate_to_usd,
             fxRateToEur: sponsorshipRow.fx_rate_to_eur,
             fxRateLockedAt: sponsorshipRow.fx_rate_locked_at
@@ -595,7 +623,67 @@ export async function listProjectsForDashboard(user: SessionUserLike): Promise<{
   submitted: ProjectSummaryItem[];
 }> {
   const admin = isAdminUser(user);
+  const programManager = isProgramManagerUser(user);
   const client = await pool.connect();
+  const fullyApprovedSelect = `
+    (
+      p.status = 'approved'
+      and lr.outcome = 'approved'
+      and (
+        (
+          p.project_type = 'infrastructure'
+          and exists (
+            select 1 from public.infrastructure_requests ir
+            where ir.project_id = p.id
+          )
+          and (
+            select count(distinct iri.field_key)
+            from public.infrastructure_review_items iri
+            where iri.review_id = lr.id
+              and iri.status = 'approved'
+              and iri.field_key in (
+                'situation', 'risk', 'goal', 'mission', 'change', 'sustainability',
+                'beneficiaries', 'costs', 'fundsNeededBy', 'additionalInfo'
+              )
+          ) = 10
+        )
+        or (
+          p.project_type = 'sponsorship'
+          and exists (
+            select 1 from public.sponsorship_requests sr
+            where sr.project_id = p.id
+          )
+          and (
+            select count(distinct sri.field_key)
+            from public.sponsorship_review_items sri
+            where sri.review_id = lr.id
+              and sri.status = 'approved'
+              and sri.field_key in (
+                'title', 'location', 'projectDurationMonths',
+                'situation', 'risk', 'goal', 'mission', 'change', 'sustainability'
+              )
+          ) = 9
+          and not exists (
+            select 1 from public.sponsorship_students ss
+            where ss.project_id = p.id
+              and not exists (
+                select 1 from public.sponsorship_review_items sri
+                where sri.review_id = lr.id
+                  and sri.student_id = ss.id
+                  and sri.status = 'approved'
+              )
+          )
+        )
+      )
+    ) as is_fully_approved`;
+  const latestReviewJoin = `
+    left join lateral (
+      select pr2.id, pr2.outcome
+      from public.project_reviews pr2
+      where pr2.project_id = p.id
+      order by pr2.round_number desc
+      limit 1
+    ) lr on true`;
   try {
     const query = admin
       ? {
@@ -606,35 +694,59 @@ export async function listProjectsForDashboard(user: SessionUserLike): Promise<{
                    p.project_type,
                    p.title,
                    p.status,
+                   ${fullyApprovedSelect},
                    p.created_at,
                    p.submitted_at,
                    p.updated_at
                  from public.projects p
                  join public.programs pr on pr.id = p.program_id
+                 ${latestReviewJoin}
                  order by p.updated_at desc`,
           values: [] as string[],
         }
-      : {
-          text: `select
-                   p.id,
-                   p.program_id,
-                   pr.name as program_name,
-                   p.project_type,
-                   p.title,
-                   p.status,
-                   p.created_at,
-                   p.submitted_at,
-                   p.updated_at
-                 from public.projects p
-                 join public.programs pr on pr.id = p.program_id
-                 where p.created_by = $1
-                   or exists (
-                     select 1 from public.program_managers pm
-                     where pm.program_id = pr.id and pm.user_id = $1
-                   )
-                 order by p.updated_at desc`,
-          values: [user.id],
-        };
+      : programManager
+        ? {
+            text: `select
+                     p.id,
+                     p.program_id,
+                     pr.name as program_name,
+                     p.project_type,
+                     p.title,
+                     p.status,
+                     ${fullyApprovedSelect},
+                     p.created_at,
+                     p.submitted_at,
+                     p.updated_at
+                   from public.projects p
+                   join public.programs pr on pr.id = p.program_id
+                   ${latestReviewJoin}
+                   where p.created_by = $1
+                     or exists (
+                       select 1 from public.program_managers pm
+                       where pm.program_id = pr.id and pm.user_id = $1
+                     )
+                   order by p.updated_at desc`,
+            values: [user.id],
+          }
+        : {
+            text: `select
+                     p.id,
+                     p.program_id,
+                     pr.name as program_name,
+                     p.project_type,
+                     p.title,
+                     p.status,
+                     ${fullyApprovedSelect},
+                     p.created_at,
+                     p.submitted_at,
+                     p.updated_at
+                   from public.projects p
+                   join public.programs pr on pr.id = p.program_id
+                   ${latestReviewJoin}
+                   where p.created_by = $1
+                   order by p.updated_at desc`,
+            values: [user.id],
+          };
 
     const { rows } = await client.query<{
       id: string;
@@ -643,6 +755,7 @@ export async function listProjectsForDashboard(user: SessionUserLike): Promise<{
       project_type: ProjectType;
       title: string;
       status: ProjectStatus;
+      is_fully_approved: boolean;
       created_at: Date | string;
       submitted_at: Date | string | null;
       updated_at: Date | string;
@@ -655,6 +768,7 @@ export async function listProjectsForDashboard(user: SessionUserLike): Promise<{
       projectType: row.project_type,
       title: row.title,
       status: row.status,
+      isFullyApproved: Boolean(row.is_fully_approved),
       createdAt: new Date(row.created_at).toISOString(),
       submittedAt: row.submitted_at ? new Date(row.submitted_at).toISOString() : null,
       updatedAt: new Date(row.updated_at).toISOString(),
@@ -741,6 +855,7 @@ export async function findInProgressSponsorshipForUser(
       projectType: row.project_type,
       title: row.title,
       status: row.status,
+      isFullyApproved: false,
       createdAt: new Date(row.created_at).toISOString(),
       submittedAt: row.submitted_at ? new Date(row.submitted_at).toISOString() : null,
       updatedAt: new Date(row.updated_at).toISOString(),

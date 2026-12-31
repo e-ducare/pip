@@ -11,6 +11,12 @@ export type SponsorshipHeaderMeta = {
   currentRound: number;
   currency: ProjectCurrency;
   projectDurationMonths: number | null;
+  situation: string;
+  risk: string;
+  goal: string;
+  mission: string;
+  change: string;
+  sustainability: string;
 };
 
 export const sampleSponsorshipMeta: SponsorshipHeaderMeta = {
@@ -23,6 +29,12 @@ export const sampleSponsorshipMeta: SponsorshipHeaderMeta = {
   currentRound: 1,
   currency: "TZS",
   projectDurationMonths: 12,
+  situation: "Several students need annual tuition and boarding support to remain in school.",
+  risk: "Without continued funding, enrolled students face dropping out mid-year.",
+  goal: "Cover full academic year costs for all listed students.",
+  mission: "Directly supports vulnerable children's education and basic well-being.",
+  change: "Students remain continuously enrolled and advance to their next grade on schedule.",
+  sustainability: "Annual partner budgeting and school attendance verification ensure compliance.",
 };
 
 export const sampleSponsorshipStudents: SponsorshipStudentRecord[] = [

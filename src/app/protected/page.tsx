@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listProjectsForDashboard } from "@/lib/projects";
+import { ExportProjectButton } from "./_components/export-project-button";
 
 const displayDateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -151,12 +152,17 @@ export default async function ProtectedPage() {
                       Submitted on {formatDate(item.submittedAt ?? item.createdAt)}
                     </p>
                   </div>
-                  <Link
-                    href={`/protected/projects/${item.id}`}
-                    className="inline-flex shrink-0 items-center gap-2 rounded-[3px] border border-grey-mid bg-gallifrey px-4 py-2.5 text-xs font-semibold text-body transition-colors hover:border-grass hover:bg-cucumber"
-                  >
-                    View <span aria-hidden="true">→</span>
-                  </Link>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {item.status === "approved" && item.isFullyApproved && (
+                      <ExportProjectButton projectId={item.id} />
+                    )}
+                    <Link
+                      href={`/protected/projects/${item.id}`}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-[3px] border border-grey-mid bg-gallifrey px-4 py-2.5 text-xs font-semibold text-body transition-colors hover:border-grass hover:bg-cucumber"
+                    >
+                      View <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
                 </article>
               );
             })}

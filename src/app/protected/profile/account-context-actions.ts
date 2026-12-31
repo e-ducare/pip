@@ -3,12 +3,17 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
-import { parseRoles } from "@/lib/roles";
+import { isProgramManagerUser, parseRoles } from "@/lib/roles";
 import type { AccountContext } from "./account-context";
 
 export async function getAccountContext(): Promise<AccountContext | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
+
+  const roles = parseRoles(session.user.role);
+  if (!isProgramManagerUser(session.user)) {
+    return { roles, programs: [] };
+  }
 
   const client = await pool.connect();
   try {
@@ -21,7 +26,7 @@ export async function getAccountContext(): Promise<AccountContext | null> {
       [session.user.id],
     );
     return {
-      roles: parseRoles(session.user.role),
+      roles,
       programs: rows.map((program) => program.name),
     };
   } finally {

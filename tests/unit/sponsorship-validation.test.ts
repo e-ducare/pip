@@ -7,6 +7,14 @@ import {
 } from "@/lib/project-validation";
 
 const VALID_PROGRAM_ID = "11111111-2222-4333-8444-555555555555";
+const VALID_NARRATIVE = {
+  situation: "Students need annual tuition and boarding support.",
+  risk: "Students risk dropping out without continued support.",
+  goal: "Cover full academic year costs for listed students.",
+  mission: "Directly supports vulnerable children's education.",
+  change: "Students remain enrolled and progress to the next grade.",
+  sustainability: "Annual partner budgeting and attendance tracking ensure compliance.",
+};
 
 describe("formatDateDDMMYYYY", () => {
   it("formats ISO dates as DD/MM/YYYY", () => {
@@ -65,6 +73,7 @@ describe("validateSponsorshipSubmission", () => {
         title: "Annual Sponsorship Request",
         currency: "TZS",
         projectDurationMonths: "12",
+        ...VALID_NARRATIVE,
         students: [
           {
             firstname: "Student A",
@@ -111,6 +120,7 @@ describe("validateSponsorshipSubmission", () => {
         programId: VALID_PROGRAM_ID,
         title: "Annual Sponsorship Request",
         projectDurationMonths: "12",
+        ...VALID_NARRATIVE,
         students: [{ firstname: "Student A", grade: "3rd year" }],
       },
       "in_progress",
@@ -118,7 +128,7 @@ describe("validateSponsorshipSubmission", () => {
     expect(textGrade.ok).toBe(false);
   });
 
-  it("enforces mandatory student fields on submit while keeping them optional on Save & Exit", () => {
+  it("enforces mandatory narrative and student fields on submit while keeping them optional on Save & Exit", () => {
     const partialStudent = {
       programId: VALID_PROGRAM_ID,
       title: "Request",
@@ -128,6 +138,22 @@ describe("validateSponsorshipSubmission", () => {
 
     expect(validateSponsorshipSubmission(partialStudent, "in_progress").ok).toBe(true);
     expect(validateSponsorshipSubmission(partialStudent, "submitted").ok).toBe(false);
+
+    const missingNarrative = validateSponsorshipSubmission(
+      {
+        programId: VALID_PROGRAM_ID,
+        title: "Request",
+        projectDurationMonths: "12",
+        ...VALID_NARRATIVE,
+        goal: "   ",
+        students: [],
+      },
+      "submitted",
+    );
+    expect(missingNarrative).toEqual({
+      ok: false,
+      error: `Please complete "The goal".`,
+    });
   });
 
   it("rejects past next-grade date on submit, allows invalid age bounds check", () => {
@@ -136,6 +162,7 @@ describe("validateSponsorshipSubmission", () => {
         programId: VALID_PROGRAM_ID,
         title: "Sponsorship Request",
         projectDurationMonths: "12",
+        ...VALID_NARRATIVE,
         students: [
           {
             firstname: "Student B",
@@ -153,6 +180,7 @@ describe("validateSponsorshipSubmission", () => {
         programId: VALID_PROGRAM_ID,
         title: "Sponsorship Request",
         projectDurationMonths: "12",
+        ...VALID_NARRATIVE,
         students: [{ firstname: "Student C", age: "0" }],
       },
       "in_progress",

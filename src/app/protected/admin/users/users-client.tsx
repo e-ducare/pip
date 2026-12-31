@@ -41,6 +41,7 @@ const availableRoles = roles;
 const roleDescriptions: Record<Role, string> = {
   admin: "Manage project settings and users",
   board: "View board-level project information",
+  program_manager: "Create and submit projects and datarooms for assigned programs",
 };
 const sameRoles = (left: Role[], right: Role[]) =>
   left.length === right.length && left.every((role) => right.includes(role));
