@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import {
   SPONSORSHIP_COST_KEYS,
   isAllowedCurrencyInput,
+  type NarrativeFieldKey,
   type ProjectCurrency,
   type SponsorshipCostKey,
 } from "@/lib/project-validation";
@@ -35,8 +36,62 @@ export type SponsorshipInitialData = {
   location: string;
   currency: ProjectCurrency;
   projectDurationMonths: number | null;
+  situation?: string;
+  risk?: string;
+  goal?: string;
+  mission?: string;
+  change?: string;
+  sustainability?: string;
   students: SponsorshipStudentRecord[];
 };
+
+const NARRATIVE_TEXT_FIELDS: Array<{
+  name: NarrativeFieldKey;
+  label: string;
+  rows: number;
+  placeholder: string;
+}> = [
+  {
+    name: "situation",
+    label: "The situation",
+    rows: 2,
+    placeholder: "Explain the situation requiring funds. Few lines is enough",
+  },
+  {
+    name: "risk",
+    label: "The risk",
+    rows: 2,
+    placeholder:
+      "Explain the risk if we don't do this project. Gravity of the situation, major problem faced that needs to be addressed. Few lines is enough",
+  },
+  {
+    name: "goal",
+    label: "The goal",
+    rows: 2,
+    placeholder:
+      "Explain what we aim to achieve with this project. This will clarify what we are trying to change and why. Few lines is enough",
+  },
+  {
+    name: "mission",
+    label: "E-ducare's mission adherence",
+    rows: 4,
+    placeholder:
+      "Explain how this project is aligned with e-ducare's mission (vulnerable children's education). Consider that educare wants to provide a holistic approach, therefore children well-being (such as, providing clean water access, health, proper meals, clothing, etc.) is part of our mission",
+  },
+  {
+    name: "change",
+    label: "What are we changing",
+    rows: 2,
+    placeholder: "Explain what impact will create this project. Few lines is enough",
+  },
+  {
+    name: "sustainability",
+    label: "Sustainability / compliance",
+    rows: 4,
+    placeholder:
+      "Explain how this project will be sustainable in the medium/long term. And how do we guarantee compliance with e-ducare mission, national policies and rules. Few lines is enough.",
+  },
+];
 
 const COST_COLUMNS: Array<{
   key: SponsorshipCostKey;
@@ -147,6 +202,14 @@ export function SponsorshipForm({
   const [projectDurationMonths, setProjectDurationMonths] = useState(
     initialData?.projectDurationMonths ? String(initialData.projectDurationMonths) : "12",
   );
+  const [narrative, setNarrative] = useState<Record<NarrativeFieldKey, string>>(() => ({
+    situation: initialData?.situation ?? "",
+    risk: initialData?.risk ?? "",
+    goal: initialData?.goal ?? "",
+    mission: initialData?.mission ?? "",
+    change: initialData?.change ?? "",
+    sustainability: initialData?.sustainability ?? "",
+  }));
   const [students, setStudents] = useState<SponsorshipStudentRow[]>(() =>
     initialData && initialData.students.length > 0
       ? initialData.students.map(fromRecord)
@@ -216,6 +279,12 @@ export function SponsorshipForm({
       location: location.trim(),
       currency,
       projectDurationMonths: projectDurationMonths.trim(),
+      situation: narrative.situation.trim(),
+      risk: narrative.risk.trim(),
+      goal: narrative.goal.trim(),
+      mission: narrative.mission.trim(),
+      change: narrative.change.trim(),
+      sustainability: narrative.sustainability.trim(),
       students: students.map(({ id: _id, ...rest }) => rest),
     };
   }
@@ -386,7 +455,37 @@ export function SponsorshipForm({
         </div>
       </div>
 
-      <section className="mt-12">
+      <div className="space-y-10.5 mt-10.5 max-sm:mt-8.5 max-sm:space-y-8.5">
+        {NARRATIVE_TEXT_FIELDS.map((field) => (
+          <section key={field.name} className="w-full">
+            <label
+              className="mb-3.25 block text-lg font-semibold tracking-tight text-body"
+              htmlFor={`sponsorship-${field.name}`}
+            >
+              {field.label}{" "}
+              <span className="text-grass" aria-hidden="true">
+                *
+              </span>
+            </label>
+            <textarea
+              id={`sponsorship-${field.name}`}
+              name={field.name}
+              rows={field.rows}
+              placeholder={field.placeholder}
+              required
+              value={narrative[field.name]}
+              onChange={(event) => {
+                const value = event.target.value;
+                setNarrative((current) => ({ ...current, [field.name]: value }));
+                if (error) setError("");
+              }}
+              className="block min-h-22 w-full resize-y rounded-lg border border-grey-mid bg-gallifrey px-4.5 py-4.25 text-sm leading-normal text-body outline-none transition-colors duration-180 placeholder:text-grey-ink focus:border-grass focus:bg-grey-light"
+            />
+          </section>
+        ))}
+      </div>
+
+      <section className="mt-16 max-sm:mt-10">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-baseline gap-3">
             <span className="text-[11px] font-bold tracking-widest text-grass">01</span>

@@ -38,6 +38,7 @@ export const auth = betterAuth({
       roles: {
         admin: accessControl.newRole({ user: ["create", "set-role", "ban"] }),
         board: accessControl.newRole({}),
+        program_manager: accessControl.newRole({}),
       },
       bannedUserMessage: "Your PIP account was removed. Contact an E-ducare admin.",
     }),

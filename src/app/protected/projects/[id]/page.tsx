@@ -10,7 +10,7 @@ import {
   type SponsorshipHeaderFieldKey,
 } from "@/lib/project-validation";
 import { getProjectWithDetails } from "@/lib/projects";
-import { isAdminUser } from "@/lib/roles";
+import { isAdminUser, isProgramManagerUser } from "@/lib/roles";
 import { InfrastructureForm } from "../new/infrastructure-form";
 import { SponsorshipForm } from "../new/sponsorship-form";
 import { ApplicantRevisionView } from "./feedback-infrastructure-applicant/applicant-revision-view";
@@ -49,7 +49,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const admin = isAdminUser(session.user);
   const isOwner = session.user.id === project.createdBy;
-  const isProgramManager = project.programManagerIds.includes(session.user.id);
+  const isProgramManager =
+    isProgramManagerUser(session.user) && project.programManagerIds.includes(session.user.id);
 
   if (!admin && !isOwner && !isProgramManager) {
     return (
@@ -100,6 +101,12 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               location: project.location,
               currency: project.currency,
               projectDurationMonths: project.sponsorship?.projectDurationMonths ?? 12,
+              situation: project.sponsorship?.situation ?? "",
+              risk: project.sponsorship?.risk ?? "",
+              goal: project.sponsorship?.goal ?? "",
+              mission: project.sponsorship?.mission ?? "",
+              change: project.sponsorship?.change ?? "",
+              sustainability: project.sponsorship?.sustainability ?? "",
               students: project.sponsorshipStudents,
             }}
           />
@@ -161,6 +168,12 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       currentRound: project.currentRound,
       currency: project.currency,
       projectDurationMonths: project.sponsorship?.projectDurationMonths ?? null,
+      situation: project.sponsorship?.situation ?? "",
+      risk: project.sponsorship?.risk ?? "",
+      goal: project.sponsorship?.goal ?? "",
+      mission: project.sponsorship?.mission ?? "",
+      change: project.sponsorship?.change ?? "",
+      sustainability: project.sponsorship?.sustainability ?? "",
     };
 
     // Owner revising flagged sponsorship header fields and student rows

@@ -88,5 +88,7 @@ export async function listPrograms(): Promise<AdminProgram[]> {
 
 /** Lists the users who can be assigned as a program manager. */
 export async function listAvailableManagers(): Promise<ProgramManager[]> {
-  return (await listUsers()).filter((user) => user.status !== "removed");
+  return (await listUsers()).filter(
+    (user) => user.status !== "removed" && user.roles.includes("program_manager"),
+  );
 }

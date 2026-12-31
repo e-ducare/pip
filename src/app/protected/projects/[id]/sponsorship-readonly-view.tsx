@@ -1,6 +1,8 @@
 import Link from "next/link";
 import {
   CURRENCY_META,
+  NARRATIVE_FIELD_KEYS,
+  NARRATIVE_FIELD_LABELS,
   SPONSORSHIP_COST_KEYS,
   SPONSORSHIP_COST_LABELS,
   formatDateDDMMYYYY,
@@ -103,6 +105,21 @@ export function SponsorshipReadOnlyView({
           )}
         </div>
       </section>
+
+      {s && (
+        <section className="space-y-4">
+          {NARRATIVE_FIELD_KEYS.map((key) => (
+            <article key={key} className="rounded-xl border border-grey-mid bg-gallifrey p-5">
+              <h2 className="text-xs font-bold tracking-[0.12em] text-grey-ink uppercase">
+                {NARRATIVE_FIELD_LABELS[key]}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-body">
+                {s[key] || "—"}
+              </p>
+            </article>
+          ))}
+        </section>
+      )}
 
       <section className="overflow-x-auto rounded-xl border border-grey-mid bg-gallifrey">
         <table className="w-max min-w-full border-collapse text-sm">

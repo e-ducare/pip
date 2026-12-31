@@ -6,7 +6,7 @@ import {
   validateInfrastructureDraft,
   validateInfrastructureSubmission,
 } from "@/lib/project-validation";
-import { isAdminUser } from "@/lib/roles";
+import { isAdminUser, isProgramManagerUser } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -47,6 +47,7 @@ export async function POST(request: Request) {
   const submission = validated.data;
   const targetStatus = isSaveAndExit ? "in_progress" : "submitted";
   const admin = isAdminUser(session.user);
+  const isProgramManager = isProgramManagerUser(session.user);
 
   const client = await pool.connect();
   try {
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!admin && !program.is_manager) {
+    if (!admin && !(isProgramManager && program.is_manager)) {
       await client.query("ROLLBACK");
       return Response.json(
         { ok: false, error: "You are not authorized to submit projects for this program." },
@@ -105,7 +106,11 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      if (!admin && existing.created_by !== session.user.id && !program.is_manager) {
+      if (
+        !admin &&
+        existing.created_by !== session.user.id &&
+        !(isProgramManager && program.is_manager)
+      ) {
         await client.query("ROLLBACK");
         return Response.json(
           { ok: false, error: "You do not have permission to edit this project." },

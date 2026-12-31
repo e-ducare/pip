@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   CURRENCY_META,
+  NARRATIVE_FIELD_KEYS,
+  SPONSORSHIP_BASE_HEADER_FIELD_KEYS,
   SPONSORSHIP_COST_KEYS,
   SPONSORSHIP_COST_LABELS,
   SPONSORSHIP_HEADER_FIELD_KEYS,
@@ -157,6 +159,12 @@ export function SponsorshipReviewerView({
     projectDurationMonths: meta.projectDurationMonths
       ? `${meta.projectDurationMonths} months`
       : "—",
+    situation: meta.situation || "—",
+    risk: meta.risk || "—",
+    goal: meta.goal || "—",
+    mission: meta.mission || "—",
+    change: meta.change || "—",
+    sustainability: meta.sustainability || "—",
   };
 
   const allDecisions: ReviewDecision[] = [
@@ -361,7 +369,7 @@ export function SponsorshipReviewerView({
           note="Approve or request changes for each header field. Currency is fixed after submission."
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          {SPONSORSHIP_HEADER_FIELD_KEYS.map((key) => {
+          {SPONSORSHIP_BASE_HEADER_FIELD_KEYS.map((key) => {
             const decision = headerDecisions[key] ?? { status: "pending", feedback: "" };
             return (
               <article
@@ -408,11 +416,51 @@ export function SponsorshipReviewerView({
         </div>
       </section>
 
-      {/* Section 02: Expandable student cards */}
+      {/* Section 02: Narrative overview fields */}
+      <section aria-labelledby="sponsorship-narrative-fields" className="space-y-4">
+        <SectionHeading
+          id="sponsorship-narrative-fields"
+          number="02"
+          title="Project Overview"
+          note="Approve or request changes for each narrative field before reviewing sponsored students."
+        />
+        <div className="space-y-4">
+          {NARRATIVE_FIELD_KEYS.map((key) => {
+            const decision = headerDecisions[key] ?? { status: "pending", feedback: "" };
+            return (
+              <article
+                key={key}
+                className={`rounded-xl border p-5 transition-colors ${
+                  decision.status === "changes_requested"
+                    ? "border-red-300 bg-red-50/60"
+                    : "border-grey-mid bg-gallifrey"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold tracking-tight text-body">
+                    {SPONSORSHIP_HEADER_FIELD_LABELS[key]}
+                  </h3>
+                  <StatusBadge status={badgeStatusFor(decision)} />
+                </div>
+                <p className="mt-2.5 text-sm leading-relaxed whitespace-pre-wrap text-body">
+                  {headerValues[key]}
+                </p>
+                <ReviewTools
+                  decision={decision}
+                  mode={effectiveMode}
+                  onChange={(patch) => updateHeaderDecision(key, patch)}
+                />
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section 03: Expandable student cards */}
       <section aria-labelledby="sponsorship-students-review" className="space-y-4">
         <SectionHeading
           id="sponsorship-students-review"
-          number="02"
+          number="03"
           title={`Sponsored Students (${students.length})`}
           note="Inspect each student's itemized costs and approve or request changes per row."
         />

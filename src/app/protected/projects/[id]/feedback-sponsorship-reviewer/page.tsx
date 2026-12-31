@@ -10,6 +10,12 @@ export default function SponsorshipReviewerPreviewPage() {
         title: { status: "approved", feedback: "" },
         location: { status: "approved", feedback: "" },
         projectDurationMonths: { status: "pending", feedback: "" },
+        situation: { status: "pending", feedback: "" },
+        risk: { status: "pending", feedback: "" },
+        goal: { status: "pending", feedback: "" },
+        mission: { status: "pending", feedback: "" },
+        change: { status: "pending", feedback: "" },
+        sustainability: { status: "pending", feedback: "" },
       }}
       initialStudentDecisions={{
         "demo-student-1": { status: "approved", feedback: "" },

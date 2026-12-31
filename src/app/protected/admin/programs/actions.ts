@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { pool } from "@/lib/db";
 import { isUuid } from "@/lib/project-validation";
+import { isProgramManagerUser } from "@/lib/roles";
 import { getAdmin } from "../session";
 import type { ManagerInput, Result } from "../types";
 
@@ -53,23 +54,28 @@ export async function saveProgram(input: {
     const managerQuery =
       "userId" in input.manager
         ? {
-            text: `select id from public."user" where id = $1 and banned is not true`,
+            text: `select id, role from public."user" where id = $1 and banned is not true`,
             values: [input.manager.userId],
           }
         : {
-            text: `select id from public."user" where lower(email) = lower($1) and banned is not true`,
+            text: `select id, role from public."user" where lower(email) = lower($1) and banned is not true`,
             values: [input.manager.email.trim()],
           };
 
-    const managerResult = await client.query<{ id: string }>(
+    const managerResult = await client.query<{ id: string; role: string | null }>(
       managerQuery.text,
       managerQuery.values,
     );
-    const managerId = managerResult.rows[0]?.id;
-    if (!managerId) {
+    const manager = managerResult.rows[0];
+    if (!manager) {
       await client.query("ROLLBACK");
       return fail("Selected program manager was not found.");
     }
+    if (!isProgramManagerUser(manager)) {
+      await client.query("ROLLBACK");
+      return fail("Selected user must have the program_manager role.");
+    }
+    const managerId = manager.id;
 
     if (input.id) {
       const updated = await client.query<{ id: string }>(
